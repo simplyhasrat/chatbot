@@ -1,6 +1,12 @@
 export function createRagHandler(env = process.env) {
-  const key = env.OPENAI_API_KEY?.trim();
-  const model = env.OPENAI_MODEL || 'gpt-4o-mini';
+  const provider = env.AI_PROVIDER?.trim().toLowerCase() || (env.OPENAI_API_KEY?.trim() ? 'openai' : env.DEEPSEEK_API_KEY?.trim() ? 'deepseek' : null);
+  const config = provider === 'openai'
+    ? { key: env.OPENAI_API_KEY?.trim(), model: env.OPENAI_MODEL || 'gpt-4o-mini', url: 'https://api.openai.com/v1/chat/completions' }
+    : provider === 'deepseek'
+      ? { key: env.DEEPSEEK_API_KEY?.trim(), model: env.DEEPSEEK_MODEL || 'deepseek-flash', url: 'https://api.deepseek.com/chat/completions' }
+      : null;
+  const key = config?.key;
+  const model = config?.model;
   const send = (res, code, body) => {
     res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -8,7 +14,7 @@ export function createRagHandler(env = process.env) {
   return async (req, res, next) => {
     const path = (req.url || '').split('?')[0];
     if (!path.startsWith('/api/')) return next();
-    if (path === '/api/status' && req.method === 'GET') return send(res, 200, { generated: Boolean(key), model: key ? model : null });
+    if (path === '/api/status' && req.method === 'GET') return send(res, 200, { generated: Boolean(key), model: key ? model : null, provider: key ? provider : null });
     if (path !== '/api/answer' || req.method !== 'POST') return send(res, 404, { error: 'Not found' });
     if (!key) return send(res, 503, { error: 'No model is configured.' });
     // Reject cross-origin browser requests to this local service.
@@ -31,7 +37,7 @@ export function createRagHandler(env = process.env) {
       }
       const context = sources.map((s, i) => `[${i + 1}] ${s.name.slice(0, 200)}\n${s.text}`).join('\n\n');
       const prior = Array.isArray(history) ? history.slice(-4).filter(x => typeof x?.text === 'string').map(x => `${x.role === 'user' ? 'User' : 'Assistant'}: ${x.text.slice(0, 1500)}`).join('\n') : '';
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      const response = await fetch(config.url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
         body: JSON.stringify({ model, temperature: 0.2, messages: [

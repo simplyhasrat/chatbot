@@ -73,6 +73,7 @@ export default function App() {
     localStorage.setItem('sage-chat-theme', dark ? 'dark' : 'light');
   }, [dark]);
   const [model, setModel] = useState<string | null>(null);
+  const [provider, setProvider] = useState('OpenAI');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -89,7 +90,7 @@ export default function App() {
       setDocs(initial); setLoaded(true);
       if (saved === undefined) void saveDocuments(initial).catch(() => setNotice('Could not save sources in browser storage.'));
     }).catch(() => { if (alive) { setDocs(sampleDocuments()); setLoaded(true); setNotice('Browser storage is unavailable. Changes may not persist.'); } });
-    fetch('/api/status').then(r => r.ok ? r.json() : null).then(s => { if (alive && s?.generated) setModel(s.model); }).catch(() => {});
+    fetch('/api/status').then(r => r.ok ? r.json() : null).then(s => { if (alive && s?.generated) { setModel(s.model); setProvider(s.provider === 'deepseek' ? 'DeepSeek' : 'OpenAI'); } }).catch(() => {});
     return () => { alive = false; };
   }, []);
   useEffect(() => {
@@ -314,7 +315,7 @@ export default function App() {
               </div>
             </form>
             {listening && <div className="voice-status" role="status">Listening… Your speech will appear in the question box.</div>}
-            <div className="composer-foot"><span><ShieldCheck size={14}/> {model ? 'Relevant excerpts are sent to OpenAI' : 'Answers use your connected sources'}</span><span className="enter-hint">Enter to send <b>·</b> Shift + Enter for new line</span></div>
+            <div className="composer-foot"><span><ShieldCheck size={14}/> {model ? `Relevant excerpts are sent to ${provider}` : 'Answers use your connected sources'}</span><span className="enter-hint">Enter to send <b>·</b> Shift + Enter for new line</span></div>
           </div>
         </div>
       </> : <div className="content-scroll"><div className="content-inner library">
@@ -338,8 +339,8 @@ export default function App() {
       <section className="modal" role="dialog" aria-modal="true" aria-label={modal === 'settings' ? 'Workspace settings' : 'Source details'} onMouseDown={e => e.stopPropagation()}>
         <div className="modal-head"><h2>{modal === 'settings' ? 'Workspace settings' : 'Source details'}</h2><button className="icon-button" onClick={() => setModal(null)} aria-label="Close dialog"><X size={19}/></button></div>
         {modal === 'settings' ? <div className="modal-body">
-          <div className="setting-line"><span className="suggestion-icon sage"><Sparkles size={19}/></span><div><strong>Answer engine</strong><p>{model ? `Connected to ${model}` : 'Local source excerpts'}</p></div></div>
-          <p>{model ? 'Relevant source excerpts and recent conversation are sent to the configured model to generate answers.' : 'For generated answers, set OPENAI_API_KEY in the project’s .env file and restart the server. Local retrieval works without a key.'}</p>
+          <div className="setting-line"><span className="suggestion-icon sage"><Sparkles size={19}/></span><div><strong>Answer engine</strong><p>{model ? `Connected to ${provider} · ${model}` : 'Local source excerpts'}</p></div></div>
+          <p>{model ? 'Relevant source excerpts and recent conversation are sent to the configured model to generate answers.' : 'For generated answers, set OPENAI_API_KEY or DEEPSEEK_API_KEY in the project’s .env file and restart the server. Local retrieval works without a key.'}</p>
           <div className="setting-line"><span className="suggestion-icon blue"><ShieldCheck size={19}/></span><div><strong>Storage</strong><p>Documents and chats are stored in this browser.</p></div></div>
           <p>Removing browser data also removes this workspace. See the project README for setup details.</p>
         </div> : selectedSource && <div className="modal-body">

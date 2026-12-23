@@ -23,7 +23,7 @@ Documents and extracted passages are saved in IndexedDB. Chat history is saved i
 
 ## Optional generated answers
 
-Copy `.env.example` to `.env` and set `OPENAI_API_KEY` to your key. Optionally set `OPENAI_MODEL`. Restart the server. The key stays on the server. When configured, the app sends the question, relevant excerpts, and up to four recent turns to OpenAI for an answer. Provider usage may incur charges. Review your data handling requirements before enabling this.
+Copy `.env.example` to `.env` and set `OPENAI_API_KEY` or `DEEPSEEK_API_KEY`. Optionally set `OPENAI_MODEL` or `DEEPSEEK_MODEL`. If both keys are set, OpenAI is selected by default. Set `AI_PROVIDER=deepseek` or `AI_PROVIDER=openai` to choose explicitly. Restart the server. Keys stay on the server. The app sends the question, relevant excerpts, and up to four recent turns to the selected provider for an answer. Provider usage may incur charges. Review your data handling requirements before enabling this.
 
 The server binds to the loopback interface. This is a single-user local application without authentication. Add authentication, authorization, rate limiting, and appropriate data protections before exposing it to other users.
 
