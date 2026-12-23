@@ -1,0 +1,1 @@
+The Nimbus service retains audit logs for 90 days. Administrators can export audit logs from the Compliance dashboard.
