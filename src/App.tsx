@@ -9,7 +9,7 @@ import { BrandMark, HeroArt, LeafPet } from './Artwork';
 import { Sprout } from './Sprout';
 import { Guide, guideSteps } from './Guide';
 import { InkBackdrop } from './InkBackdrop';
-import { Landing } from './Landing';
+import { Landing, SageWordmark } from './Landing';
 import { NotFound } from './NotFound';
 import { speechService } from './utils/speech';
 import { loadDocuments, readDocument, sampleDocuments, saveDocuments } from './rag/documents';
@@ -47,12 +47,11 @@ export default function App() {
     return () => window.removeEventListener('hashchange', sync);
   }, []);
   function openWorkspace() { window.location.hash = 'workspace'; }
-  function openLanding() { window.location.hash = 'home'; }
   if (!['/', '/index.html'].includes(window.location.pathname)) return <NotFound/>;
-  return workspace ? <Workspace onHome={openLanding}/> : <Landing onOpen={openWorkspace}/>;
+  return workspace ? <Workspace/> : <Landing onOpen={openWorkspace}/>;
 }
 
-function Workspace({ onHome }: { onHome: () => void }) {
+function Workspace() {
   const [docs, setDocs] = useState<SourceDocument[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [chats, setChats] = useState<Chat[]>(initialChats);
@@ -248,7 +247,7 @@ function Workspace({ onHome }: { onHome: () => void }) {
       onChange={e => { if (e.target.files) void upload(e.target.files); }} />
     {sidebarOpen && <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)}/>}
     <aside className={`sidebar ${sidebarOpen ? 'is-open' : ''}`}>
-      <div className="brand"><button className="brand-home" onClick={onHome} aria-label="Sage home"><BrandMark/><span><strong>Sage</strong><small>Knowledge workspace</small></span></button>
+      <div className="brand"><button className="brand-home" onClick={() => navigate('ask')} aria-label="Sage workspace"><BrandMark/><SageWordmark/></button>
         <button className="mobile-close icon-button" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar"><PanelLeftClose size={19}/></button>
       </div>
       <div className="sidebar-scroll">

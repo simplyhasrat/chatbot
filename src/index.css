@@ -952,3 +952,27 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
 .not-found-actions a:hover { filter: brightness(.92); }
 .not-found-actions a:focus-visible, .not-found-brand:focus-visible { outline: 3px solid #779b76; outline-offset: 3px; }
 @media (max-width: 600px) { .not-found-header { margin: 10px 12px 0; } }
+
+
+.brand-home { display: inline-flex; align-items: center; gap: 6px; }
+.brand-home .brand-mark { width: 34px; height: 34px; flex: 0 0 34px; }
+.brand-home .landing-wordmark {
+  font-family: 'Pinyon Script', 'Snell Roundhand', cursive;
+  font-size: 34px; font-weight: 400; letter-spacing: 0; line-height: 1.2; color: #21452d;
+}
+.dark .brand-home .landing-wordmark { color: #d9e7d4; }
+
+.landing-stage .landing-scroll {
+  width: 44px; height: 44px; background: transparent; border-radius: 0;
+  color: #fff; text-shadow: 0 1px 5px #102e26;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .landing-stage .landing-scroll svg { animation: scroll-chevron-bob 1.8s ease-in-out infinite; }
+  .landing-stage .landing-scroll:hover svg, .landing-stage .landing-scroll:focus-visible svg {
+    animation-duration: .8s;
+  }
+}
+@keyframes scroll-chevron-bob {
+  0%, 100% { transform: translateY(-2px); }
+  50% { transform: translateY(3px); }
+}

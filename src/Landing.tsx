@@ -112,7 +112,7 @@ export function Landing({ onOpen }: { onOpen: () => void }) {
         <div className="scene-panel scene-hero"><div className="scene-content">
           <div className="landing-stage">
             <header className="landing-header">
-              <div className="landing-brand"><BrandMark/><SageWordmark/></div>
+              <button className="landing-brand" onClick={onOpen} aria-label="Sage workspace"><BrandMark/><SageWordmark/></button>
               <nav aria-label="Landing navigation">
                 <button className="landing-nav-link" onClick={() => goTo(1)}>How it works</button>
                 <button className="landing-nav-link" onClick={() => goTo(2)}>FAQs</button>
@@ -168,7 +168,7 @@ export function Landing({ onOpen }: { onOpen: () => void }) {
           <Reviews/>
           <footer className="landing-footer"><div className="landing-footer-inner">
             <div className="landing-footer-main">
-              <div><div className="landing-brand"><BrandMark/><SageWordmark/></div><p>Your documents, in conversation.</p></div>
+              <div><button className="landing-brand" onClick={onOpen} aria-label="Sage workspace"><BrandMark/><SageWordmark/></button><p>Your documents, in conversation.</p></div>
               <nav aria-label="Footer navigation">
                 <button onClick={onOpen}>Open workspace</button>
                 <button onClick={() => goTo(1)}>How it works</button>

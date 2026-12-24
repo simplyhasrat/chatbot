@@ -7,7 +7,7 @@ export function NotFound() {
   return <div className="not-found-page">
     <InkBackdrop landing/>
     <header className="not-found-header">
-      <a href="/" className="not-found-brand landing-brand"><BrandMark/><SageWordmark/></a>
+      <a href="/#workspace" className="not-found-brand landing-brand" aria-label="Sage workspace"><BrandMark/><SageWordmark/></a>
     </header>
     <main className="not-found-main">
       <div className="not-found-card">
