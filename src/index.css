@@ -657,7 +657,7 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
 .landing-header {
   display: grid; grid-template-columns: 1fr auto 1fr;
 }
-.landing-header > .landing-nav-button { justify-self: end; }
+.landing-header .landing-nav-button { justify-self: end; }
 .landing-nav-button, .landing-primary, .landing-secondary {
   border-radius: 999px;
 }
@@ -737,7 +737,7 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
   font-size: clamp(14px, 1.25vw, 22px); font-weight: 500;
   text-shadow: 0 1px 5px #17342580;
 }
-.landing-header > .landing-nav-button {
+.landing-header .landing-nav-button {
   padding: 6px 7px 6px 20px; font-size: clamp(13px, 1.2vw, 20px); font-weight: 600;
 }
 .landing-hero { padding-top: 19vh; padding-bottom: 35px; }
@@ -993,4 +993,64 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
 @media (max-width: 760px) {
   .landing-header .landing-brand .landing-wordmark { font-size: 36px; }
   .landing-header .landing-brand .brand-mark { width: 36px; height: 36px; flex-basis: 36px; }
+}
+
+/* Workspace entrance */
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell { animation: workspace-appear .42s ease-out; }
+  @media (min-width: 741px) {
+    .app-shell > .sidebar { animation: workspace-sidebar-enter .48s cubic-bezier(.2,.7,.2,1); }
+  }
+}
+@keyframes workspace-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes workspace-sidebar-enter {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .landing-feature {
+    transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease, background-color .25s ease;
+  }
+  .landing-feature .landing-feature-icon {
+    transition: transform .25s ease, background-color .25s ease, color .25s ease;
+  }
+  .landing-feature { --tilt: 1; }
+  .landing-feature:nth-child(2) { --tilt: -1; }
+  .landing-feature:hover {
+    transform: perspective(700px) translateY(-8px) rotateX(4deg) rotateY(calc(var(--tilt) * -5deg));
+    background-color: #e2efda;
+    border-color: #83a77d;
+    box-shadow: 0 18px 32px #29462d30;
+  }
+  .landing-feature:hover .landing-feature-icon {
+    transform: translateY(-2px) rotate(-5deg);
+    background: #b8d4ac;
+    color: #254b30;
+  }
+}
+
+.landing-feature.card-springing {
+  transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease;
+  background-color: #e2efda; border-color: #83a77d;
+  box-shadow: 0 12px 26px #29462d30;
+}
+
+
+.landing-header .header-magnet { display: inline-flex; justify-self: end; }
+.liquid-button { position: relative; isolation: isolate; overflow: hidden; }
+.liquid-button::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at var(--liquid-x, 50%) var(--liquid-y, 50%), #c0e8b978, transparent 68%);
+  opacity: 0; transition: opacity .25s ease;
+}
+@media (prefers-reduced-motion: no-preference) and (pointer: fine) {
+  .liquid-button { will-change: transform; }
+  .liquid-button.liquid-active::before { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce), (pointer: coarse) {
+  .liquid-button { transform: none !important; }
 }

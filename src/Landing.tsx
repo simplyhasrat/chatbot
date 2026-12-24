@@ -3,6 +3,8 @@ import { useEffect, useRef } from 'react';
 import { BrandMark } from './Artwork';
 import { InkBackdrop } from './InkBackdrop';
 import { Reviews } from './Reviews';
+import { FeatureCard } from './FeatureCard';
+import { MagneticButton } from './MagneticButton';
 
 const faqs = [
   { question: 'What is Sage?', answer: 'Sage is a document question-answering workspace. Upload your sources, ask a question, and follow the citations to see the passages behind the answer.' },
@@ -118,13 +120,12 @@ export function Landing({ onOpen }: { onOpen: () => void }) {
                 <button className="landing-nav-link" onClick={() => goTo(2)}>FAQs</button>
                 <button className="landing-nav-link" onClick={() => goTo(3)}>Reviews</button>
               </nav>
-              <button className="landing-nav-button" onClick={onOpen}>Open workspace <ArrowRight size={16}/></button>
+              <MagneticButton className="landing-nav-button" onClick={onOpen}>Open workspace <ArrowRight size={16}/></MagneticButton>
             </header>
             <main className="landing-hero">
               <div className="landing-copy">
                 <h1><span>Your documents</span><em>in conversation.</em></h1>
                 <div className="landing-actions">
-                  <button className="landing-primary" onClick={onOpen}>Open Sage workspace <ArrowRight size={19}/></button>
                   <button className="landing-secondary" onClick={() => goTo(1)}>How it works <ChevronDown size={17}/></button>
                 </div>
               </div>
@@ -142,10 +143,7 @@ export function Landing({ onOpen }: { onOpen: () => void }) {
                   { icon: FileUp, title: 'Add your sources', text: 'Upload PDF, DOCX, TXT, or Markdown files to your workspace.' },
                   { icon: MessagesSquare, title: 'Ask a question', text: 'Type your question or use voice input in a supported browser.' },
                   { icon: BookOpen, title: 'Follow the sources', text: 'Open numbered citations to see the passages behind each answer.' }
-                ].map(({ icon: Icon, title, text }, i) => <article className="landing-feature" key={title}>
-                  <div className="landing-feature-icon"><Icon size={23}/></div>
-                  <span className="landing-step">0{i + 1}</span><h3>{title}</h3><p>{text}</p>
-                </article>)}
+                ].map(({ icon, title, text }, i) => <FeatureCard key={title} icon={icon} title={title} text={text} step={i + 1}/>)}
               </div>
               <button className="landing-primary" onClick={onOpen}>Open Sage workspace <ArrowRight size={18}/></button>
             </div>
