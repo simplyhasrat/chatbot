@@ -2,12 +2,7 @@ import { useId } from 'react';
 
 export function BrandMark({ small = false }: { small?: boolean }) {
   return <span className={small ? 'brand-mark small' : 'brand-mark'} aria-hidden="true">
-    <svg viewBox="0 0 40 40" fill="none">
-      <g stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M30 9c-9 0-19 3-20 13-1 5 3 9 8 9 10-1 13-12 12-22Z"/>
-        <path d="M9 32 25 16"/>
-      </g>
-    </svg>
+    <img src="/sage-logo.png" alt="" draggable={false}/>
   </span>;
 }
 
@@ -39,17 +34,26 @@ export function LeafPet({ className = '' }: { className?: string }) {
         <path d="M20 64c0 24 11 45 27 58" stroke="#58891b" strokeWidth="2" strokeLinecap="round"/>
       </g>
       <g className="pet-hands" fill="#a87536">
-        <path d="M23 86c-5 1-8 5-8 10" fill="none" stroke="#91632e" strokeWidth="5" strokeLinecap="round"/>
-        <ellipse cx="15" cy="98" rx="5.5" ry="7" transform="rotate(-18 15 98)"/>
+        <g className="left-hand"><path d="M23 86c-5 1-8 5-8 10" fill="none" stroke="#91632e" strokeWidth="5" strokeLinecap="round"/>
+        <ellipse cx="15" cy="98" rx="5.5" ry="7" transform="rotate(-18 15 98)"/></g>
         <g className="wave-hand">
         <path d="M157 78c6 1 9 5 10 10" fill="none" stroke="#91632e" strokeWidth="5" strokeLinecap="round"/>
         <ellipse cx="168" cy="90" rx="5.5" ry="7" transform="rotate(18 168 90)"/>
         </g>
       </g>
-      <g className="sprout-face" fill="#142016">
+      <g className="sprout-face face-happy" fill="#142016">
         <ellipse cx="94" cy="92" rx="2.2" ry="3.3"/>
         <ellipse cx="113" cy="91" rx="2.2" ry="3.3"/>
         <path d="M99 99q6 8 13-1" fill="none" stroke="#142016" strokeWidth="2.4" strokeLinecap="round"/>
+      </g>
+      <g className="face-amused" fill="none" stroke="#142016" strokeWidth="2.8" strokeLinecap="round">
+        <path d="M90 92q4-5 8 0M109 91q4-5 8 0"/>
+        <path d="M97 98q8 12 17-1"/>
+      </g>
+      <g className="face-surprised" fill="#142016">
+        <ellipse cx="94" cy="91" rx="3.2" ry="4.8"/>
+        <ellipse cx="113" cy="90" rx="3.2" ry="4.8"/>
+        <ellipse cx="104" cy="102" rx="3.5" ry="5"/>
       </g>
     </g>
     <g transform="translate(0 30)" fill="#a87536">

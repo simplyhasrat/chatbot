@@ -13,6 +13,28 @@ npm run dev
 
 Open http://127.0.0.1:3000. Three clearly labeled sample documents are included for exploration. Remove them from Document library when you are ready to use your own sources.
 
+## Git and terminal in VS Code
+
+Open `Sage.code-workspace` in VS Code to use the project workspace. On macOS you can open it from the project folder with:
+
+```sh
+open -a "Visual Studio Code" Sage.code-workspace
+```
+
+The integrated terminal opens in the project folder using zsh on macOS. Use **Terminal → Run Task** to start the dev server, build, install dependencies, or view Git status. The Source Control panel uses this project’s Git repository.
+
+For regular Git work, the terminal supports the usual commands:
+
+```sh
+git status -sb
+git pull
+git add <file>
+git commit -m "Describe the change"
+git push
+```
+
+The local Git identity uses your existing configured name and email. The `.env` file is ignored by Git.
+
 ## Upload and ask
 
 Upload PDF, DOCX, TXT, or Markdown files, up to 20 MB each, using the upload area or drag and drop. Text is extracted in the browser and split into overlapping passages. PDF citations include page numbers. Scanned PDFs require OCR before upload.

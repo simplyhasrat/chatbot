@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Mic, X, Footprints } from 'lucide-react';
+import { Mic, X, Footprints, BookOpen, Hand } from 'lucide-react';
 import { LeafPet } from './Artwork';
 
 type Point = { x: number; y: number };
@@ -8,22 +8,122 @@ const clamp = (p: Point, size: number): Point => ({
   y: Math.max(0, Math.min(window.innerHeight - size - 24, p.y))
 });
 
-export function Sprout({ onMic, listening }: { onMic: () => void; listening: boolean }) {
+export function Sprout({ onMic, listening, busy, onGuide }: {
+  onMic: () => void; listening: boolean; busy: boolean; onGuide: () => void;
+}) {
   const [point, setPoint] = useState<Point | null>(null);
   const [menu, setMenu] = useState(false);
   const [roam, setRoam] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [happy, setHappy] = useState(false);
   const [moving, setMoving] = useState(false);
   const [sitting, setSitting] = useState(true);
-  const [facingLeft, setFacingLeft] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [landed, setLanded] = useState(false);
+  const [released, setReleased] = useState(false);
+  const [speech, setSpeech] = useState('');
+  const speechTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const greetingCount = useRef(0);
+  function say(text: string) {
+    if (speechTimer.current) clearTimeout(speechTimer.current);
+    setSpeech(text);
+    speechTimer.current = setTimeout(() => setSpeech(''), 3200);
+  }
+  useEffect(() => () => { if (speechTimer.current) clearTimeout(speechTimer.current); }, []);
   useEffect(() => {
-    if (moving || listening) { setSitting(false); return; }
-    const timer = setTimeout(() => setSitting(true), 450);
+    if (listening) say('I’m listening!');
+    else if (busy) say('Let me look through your sources.');
+  }, [listening, busy]);
+
+  useEffect(() => {
+    if (!landed) return;
+    const timer = setTimeout(() => setLanded(false), 1800);
     return () => clearTimeout(timer);
-  }, [moving, listening]);
+  }, [landed]);
+  function land() {
+    setHeld(false); setReleased(false); setLanded(true); setHappy(true);
+    say('Ta-da! I stuck the landing.');
+  }
+  const [facingLeft, setFacingLeft] = useState(false);
+  const lastActivity = useRef(performance.now());
+  useEffect(() => {
+    const activity = () => { lastActivity.current = performance.now(); };
+    window.addEventListener('pointermove', activity, { passive: true });
+    window.addEventListener('pointerdown', activity, { passive: true });
+    window.addEventListener('keydown', activity);
+    return () => {
+      window.removeEventListener('pointermove', activity);
+      window.removeEventListener('pointerdown', activity);
+      window.removeEventListener('keydown', activity);
+    };
+  }, []);
+  useEffect(() => {
+    if (moving || listening || held || landed || happy) { setSitting(false); return; }
+    lastActivity.current = performance.now();
+    let timer: ReturnType<typeof setTimeout>;
+    const checkIdle = () => {
+      const remaining = 30000 - (performance.now() - lastActivity.current);
+      if (remaining <= 0) setSitting(true);
+      else timer = setTimeout(checkIdle, remaining);
+    };
+    timer = setTimeout(checkIdle, 30000);
+    return () => clearTimeout(timer);
+  }, [moving, listening, held, landed, happy]);
   const pointRef = useRef<Point | null>(null);
   useEffect(() => { pointRef.current = point; }, [point]);
-  const drag = useRef<{ start: Point; origin: Point; moved: boolean } | null>(null);
+  const drag = useRef<{ start: Point; origin: Point; target: Point; moved: boolean; last: Point; time: number; velocity: Point } | null>(null);
+  const frame = useRef<number | null>(null);
+  const gripRef = useRef<HTMLButtonElement>(null);
+  const motion = useRef({ velocity: { x: 0, y: 0 }, angle: 0, lastTime: 0, released: 0 });
+  const reducedMotion = useRef(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function stopPhysics() {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+  }
+  function place(next: Point) {
+    pointRef.current = next;
+    setPoint(next);
+  }
+  function animate(time: number) {
+    const m = motion.current;
+    const dt = m.lastTime ? Math.min(2, Math.max(.25, (time - m.lastTime) / 16.667)) : 1;
+    m.lastTime = time;
+    const current = pointRef.current;
+    if (!current) { frame.current = null; return; }
+    const d = drag.current;
+    let vx = m.velocity.x, vy = m.velocity.y;
+    if (d?.moved) {
+      const damping = Math.pow(.67, dt);
+      vx = (vx + (d.target.x - current.x) * .16 * dt) * damping;
+      vy = (vy + (d.target.y - current.y) * .16 * dt) * damping;
+    } else if (!d && m.released) {
+      const elapsed = time - m.released;
+      const damping = Math.pow(.88, dt);
+      vx *= damping; vy *= damping;
+      if (elapsed < 140) vy += .12 * dt;
+    } else { frame.current = null; return; }
+    let next = { x: current.x + vx * dt, y: current.y + vy * dt };
+    const bounded = clamp(next, size);
+    if (bounded.x !== next.x) vx *= -.35;
+    if (bounded.y !== next.y) vy *= -.35;
+    next = bounded;
+    m.velocity = { x: vx, y: vy };
+    const goalAngle = Math.max(-22, Math.min(22, vx * (d ? 2 : 1.2)));
+    m.angle += (goalAngle - m.angle) * (1 - Math.pow(.78, dt));
+    gripRef.current?.style.setProperty('--drag-angle', m.angle + 'deg');
+    place(next);
+    if (!d && Math.hypot(vx, vy) < .12 && Math.abs(m.angle) < .3 && time - m.released > 150) {
+      m.released = 0; m.angle = 0;
+      gripRef.current?.style.setProperty('--drag-angle', '0deg');
+      frame.current = null; land(); return;
+    }
+    frame.current = requestAnimationFrame(animate);
+  }
+  function startPhysics() {
+    if (frame.current !== null) return;
+    motion.current.lastTime = 0;
+    frame.current = requestAnimationFrame(animate);
+  }
+  useEffect(() => () => { if (frame.current !== null) cancelAnimationFrame(frame.current); }, []);
   const size = 120;
   useLayoutEffect(() => {
     const anchor = document.querySelector('.hero-art')?.getBoundingClientRect();
@@ -37,11 +137,11 @@ export function Sprout({ onMic, listening }: { onMic: () => void; listening: boo
   }, []);
   useEffect(() => {
     if (!moving) return;
-    const timer = setTimeout(() => setMoving(false), 1650);
+    const timer = setTimeout(() => { setMoving(false); setSitting(true); }, 1650);
     return () => clearTimeout(timer);
   }, [moving]);
   useEffect(() => {
-    if (!roam || menu || listening) return;
+    if (!roam || menu || listening || !sitting) return;
     let timer: ReturnType<typeof setTimeout>;
     const schedule = () => {
       timer = setTimeout(() => {
@@ -63,7 +163,7 @@ export function Sprout({ onMic, listening }: { onMic: () => void; listening: boo
     };
     schedule();
     return () => clearTimeout(timer);
-  }, [roam, menu, listening]);
+  }, [roam, menu, listening, sitting]);
   useEffect(() => {
     if (!happy) return;
     const timer = setTimeout(() => setHappy(false), 900);
@@ -71,39 +171,85 @@ export function Sprout({ onMic, listening }: { onMic: () => void; listening: boo
   }, [happy]);
   if (!point) return null;
   return <div className={`sprout-float ${moving ? 'walking' : ''} ${sitting ? 'sitting' : ''} ${facingLeft ? 'facing-left' : ''}`} style={{ left: point.x, top: point.y }}
-    onTransitionEnd={() => setMoving(false)}>
-    <button className={`sprout-grip ${happy ? 'happy' : ''} ${listening ? 'listening' : ''}`}
+    onTransitionEnd={e => {
+      if (e.target === e.currentTarget && moving) { setMoving(false); setSitting(true); }
+    }}>
+    <button ref={gripRef} className={`sprout-grip ${held ? 'held' : ''} ${landed ? 'landed' : ''} ${released ? 'released' : ''} ${happy ? 'happy' : ''} ${listening ? 'listening' : ''}`}
       aria-label="Zest companion. Drag to move or activate for controls."
       onPointerDown={e => {
-        if (e.button !== 0) return;
-        setMoving(false); setSitting(false);
-        drag.current = { start: { x: e.clientX, y: e.clientY }, origin: point, moved: false };
+        if (e.button !== 0 || drag.current) return;
+        stopPhysics();
+        const rect = (e.currentTarget.parentElement || e.currentTarget).getBoundingClientRect();
+        const origin = clamp({ x: rect.left, y: rect.top }, size);
+        place(origin);
+        motion.current = { velocity: { x: 0, y: 0 }, angle: 0, lastTime: 0, released: 0 };
+        gripRef.current?.style.setProperty('--drag-angle', '0deg');
+        setMoving(false); setMenu(false); setLanded(false); setReleased(false); setHappy(false); setHeld(true); setSitting(false);
+        say('Whoa! Up we go!');
+        drag.current = { start: { x: e.clientX, y: e.clientY }, origin, target: origin,
+          last: { x: e.clientX, y: e.clientY }, time: performance.now(), velocity: { x: 0, y: 0 }, moved: false };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={e => {
         const d = drag.current;
         if (!d) return;
         const dx = e.clientX - d.start.x, dy = e.clientY - d.start.y;
-        if (Math.hypot(dx, dy) > 5) { d.moved = true; setMenu(false); }
-        if (d.moved) setPoint(clamp({ x: d.origin.x + dx, y: d.origin.y + dy }, size));
+        const now = performance.now();
+        const elapsed = Math.max(8, now - d.time);
+        const velocity = { x: (e.clientX - d.last.x) * 16.667 / elapsed, y: (e.clientY - d.last.y) * 16.667 / elapsed };
+        d.velocity = { x: d.velocity.x * .45 + velocity.x * .55, y: d.velocity.y * .45 + velocity.y * .55 };
+        d.last = { x: e.clientX, y: e.clientY }; d.time = now;
+        if (Math.hypot(dx, dy) > 5) d.moved = true;
+        if (!d.moved) return;
+        d.target = clamp({ x: d.origin.x + dx, y: d.origin.y + dy }, size);
+        if (reducedMotion.current) place(d.target);
+        else startPhysics();
       }}
-      onPointerUp={() => {
-        if (drag.current && !drag.current.moved) { setMenu(v => !v); setHappy(true); }
+      onPointerUp={e => {
+        const d = drag.current;
+        if (!d) return;
         drag.current = null;
+        if (!d.moved) {
+          stopPhysics(); setHeld(false); setMenu(true); setHappy(true);
+          const greetings = ['Hi! What can I help you with?', 'Good to see you again!', 'Need a hand exploring Sage?'];
+          say(greetings[greetingCount.current++ % greetings.length]); return;
+        }
+        setHeld(false); setReleased(true);
+        if (reducedMotion.current) { stopPhysics(); land(); return; }
+        const recent = performance.now() - d.time < 85;
+        const v = recent ? d.velocity : { x: 0, y: 0 };
+        motion.current.velocity = { x: Math.max(-18, Math.min(18, v.x)), y: Math.max(-18, Math.min(18, v.y)) };
+        motion.current.released = performance.now();
+        startPhysics();
       }}
-      onPointerCancel={() => { drag.current = null; }}
-      onClick={e => { if (e.detail === 0) { setMenu(v => !v); setHappy(true); } }}
+      onPointerCancel={() => {
+        drag.current = null; stopPhysics(); setHeld(false); setReleased(false);
+        gripRef.current?.style.setProperty('--drag-angle', '0deg');
+      }}
+      onLostPointerCapture={() => {
+        if (drag.current) { drag.current = null; stopPhysics(); setHeld(false); setReleased(false); }
+      }}
+      onClick={e => { if (e.detail === 0) { setMenu(v => !v); setHappy(true); say('Hi! What can I help you with?'); } }}
       onKeyDown={e => {
         const delta: Record<string, Point> = { ArrowLeft: { x: -20, y: 0 }, ArrowRight: { x: 20, y: 0 }, ArrowUp: { x: 0, y: -20 }, ArrowDown: { x: 0, y: 20 } };
         if (delta[e.key]) { e.preventDefault(); setMoving(false); setPoint(clamp({ x: point.x + delta[e.key].x, y: point.y + delta[e.key].y }, size)); }
       }}><LeafPet/></button>
+    {speech && !menu && <div className={`zest-speech ${point.y < 85 ? 'below' : ''}`}
+      style={{ left: Math.max(90 - point.x, Math.min(size / 2, window.innerWidth - point.x - 90)) }}
+      role="status">{speech}</div>}
     {menu && <div className="sprout-menu" style={{
       left: point.x > window.innerWidth - 175 ? 'auto' : 0,
       right: point.x > window.innerWidth - 175 ? 0 : 'auto',
-      top: point.y > window.innerHeight - 180 ? 'auto' : '100%',
-      bottom: point.y > window.innerHeight - 180 ? '100%' : 'auto'
+      top: point.y > window.innerHeight - 250 ? 'auto' : '100%',
+      bottom: point.y > window.innerHeight - 250 ? '100%' : 'auto'
     }}>
       <div><strong>Zest</strong><button onClick={() => setMenu(false)} aria-label="Close Zest controls"><X size={15}/></button></div>
+      <p className="zest-menu-greeting">{speech || 'Hi! I can help you explore Sage.'}</p>
+      <button onClick={() => {
+        setMenu(false); setHappy(false);
+        requestAnimationFrame(() => { setHappy(true); say('High five!'); });
+      }}><Hand size={16}/> High five</button>
+      <button onClick={() => { onGuide(); setMenu(false); }}><BookOpen size={16}/> Workspace guide</button>
       <button onClick={() => { onMic(); setMenu(false); }}><Mic size={16}/> {listening ? 'Stop listening' : 'Ask by voice'}</button>
       <button onClick={() => setRoam(v => !v)}><Footprints size={16}/> Roaming {roam ? 'on' : 'off'}</button>
       <small>Drag Zest anywhere in Sage.</small>

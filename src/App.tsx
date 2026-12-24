@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import { BrandMark, HeroArt, LeafPet } from './Artwork';
 import { Sprout } from './Sprout';
+import { Guide, guideSteps } from './Guide';
+import { InkBackdrop } from './InkBackdrop';
+import { Landing } from './Landing';
 import { speechService } from './utils/speech';
 import { loadDocuments, readDocument, sampleDocuments, saveDocuments } from './rag/documents';
 import { extractAnswer, retrieve } from './rag/retrieve';
@@ -36,6 +39,18 @@ function FileIcon({ format }: { format: string }) {
 }
 
 export default function App() {
+  const [workspace, setWorkspace] = useState(() => window.location.hash === '#workspace');
+  useEffect(() => {
+    const sync = () => setWorkspace(window.location.hash === '#workspace');
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  function openWorkspace() { window.location.hash = 'workspace'; }
+  function openLanding() { window.location.hash = 'home'; }
+  return workspace ? <Workspace onHome={openLanding}/> : <Landing onOpen={openWorkspace}/>;
+}
+
+function Workspace({ onHome }: { onHome: () => void }) {
   const [docs, setDocs] = useState<SourceDocument[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [chats, setChats] = useState<Chat[]>(initialChats);
@@ -65,6 +80,42 @@ export default function App() {
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [guideStep, setGuideStep] = useState<number | null>(() => {
+    try { return localStorage.getItem('sage-zest-guide-v1') ? null : 0; } catch { return 0; }
+  });
+  const [guideTarget, setGuideTarget] = useState<HTMLElement | null>(null);
+  const guideOpenedSidebar = useRef(false);
+  function closeGuide() {
+    setGuideStep(null);
+    try { localStorage.setItem('sage-zest-guide-v1', 'seen'); } catch { /* Storage may be disabled. */ }
+    if (guideOpenedSidebar.current) setSidebarOpen(false);
+    guideOpenedSidebar.current = false;
+  }
+  function goToGuideStep(step: number) {
+    setModal(null);
+    setGuideStep(step);
+  }
+  useEffect(() => {
+    if (guideStep === null) { setGuideTarget(null); return; }
+    const step = guideSteps[guideStep];
+    const mobile = window.matchMedia('(max-width: 740px)').matches;
+    if (mobile && step.side) { setSidebarOpen(true); guideOpenedSidebar.current = true; }
+    else if (guideOpenedSidebar.current) { setSidebarOpen(false); guideOpenedSidebar.current = false; }
+    if (!step.side) setView('ask');
+    const timer = setTimeout(() => {
+      const target = step.target ? document.querySelector<HTMLElement>(`[data-guide="${step.target}"]`)
+        || (step.target === 'suggestions' ? document.querySelector<HTMLElement>('[data-guide="composer"]') : null) : null;
+      setGuideTarget(target);
+      target?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [guideStep]);
+  useEffect(() => {
+    if (!guideTarget) return;
+    guideTarget.classList.add('guide-highlight');
+    return () => guideTarget.classList.remove('guide-highlight');
+  }, [guideTarget]);
+
   const [modal, setModal] = useState<'settings' | 'source' | null>(null);
   const [selectedSource, setSelectedSource] = useState<Citation | SourceDocument | null>(null);
   const [dark, setDark] = useState(() => localStorage.getItem('sage-chat-theme') === 'dark');
@@ -190,23 +241,23 @@ export default function App() {
   const visibleDocs = docs.filter(d => d.name.toLowerCase().includes(query.toLowerCase()));
 
   return <div className="app-shell">
-    <Sprout onMic={toggleVoice} listening={listening}/>
+    <Sprout onMic={toggleVoice} listening={listening} busy={busy} onGuide={() => goToGuideStep(0)}/>
     <input ref={inputRef} type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown" className="visually-hidden"
       onChange={e => { if (e.target.files) void upload(e.target.files); }} />
     {sidebarOpen && <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)}/>}
     <aside className={`sidebar ${sidebarOpen ? 'is-open' : ''}`}>
-      <div className="brand"><BrandMark/><div><strong>Sage</strong><span>Knowledge workspace</span></div>
+      <div className="brand"><button className="brand-home" onClick={onHome} aria-label="Sage home"><BrandMark/><span><strong>Sage</strong><small>Knowledge workspace</small></span></button>
         <button className="mobile-close icon-button" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar"><PanelLeftClose size={19}/></button>
       </div>
       <div className="sidebar-scroll">
-        <div className="side-section nav-section">
+        <div className="side-section nav-section" data-guide="navigation">
           <div className="section-label">Workspace</div>
           <button className={`nav-item ${view === 'ask' ? 'active' : ''}`} onClick={() => navigate('ask')}><MessagesSquare size={19}/> <span>Ask documents</span></button>
-          <button className={`nav-item ${view === 'library' ? 'active' : ''}`} onClick={() => navigate('library')}><FolderOpen size={19}/> <span>Document library</span><span className="nav-count">{docs.length}</span></button>
+          <button data-guide="library" className={`nav-item ${view === 'library' ? 'active' : ''}`} onClick={() => navigate('library')}><FolderOpen size={19}/> <span>Document library</span><span className="nav-count">{docs.length}</span></button>
         </div>
         <div className="side-section sources-section">
           <div className="section-heading"><div className="section-label">Your sources</div><span className="count-pill">{docs.length}</span></div>
-          <button className={`upload-zone ${dragging ? 'dragging' : ''}`} disabled={uploading || !loaded}
+          <button data-guide="upload" className={`upload-zone ${dragging ? 'dragging' : ''}`} disabled={uploading || !loaded}
             onClick={() => inputRef.current?.click()}
             onDragOver={e => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={drop}>
             <CloudUpload size={23} strokeWidth={1.7}/>
@@ -221,7 +272,7 @@ export default function App() {
             {loaded && !docs.length && <p className="side-empty">No documents uploaded yet.</p>}
           </div>
         </div>
-        <div className="side-section history-section">
+        <div className="side-section history-section" data-guide="history">
           <div className="section-heading"><div className="section-label">Recent chats</div>
             <button className="mini-button" onClick={startChat} title="New conversation" disabled={busy}><Plus size={17}/></button>
           </div>
@@ -248,22 +299,23 @@ export default function App() {
         <div className="top-actions">
           <span className="status-pill"><i/> {model ? 'Model connected' : 'Local workspace'}</span>
           <button className="icon-button top-settings" onClick={() => setDark(!dark)} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}>{dark ? <Sun size={19}/> : <Moon size={19}/>}</button>
-          <button className="icon-button top-settings" onClick={() => setModal('settings')} aria-label="Workspace settings"><Settings2 size={19}/></button>
+          <button data-guide="settings" className="icon-button top-settings" onClick={() => setModal('settings')} aria-label="Workspace settings"><Settings2 size={19}/></button>
         </div>
       </header>
       {view === 'ask' ? <>
         <div className="content-scroll">
           <div className="content-inner">
+            <section className={`hero ${active?.turns.length ? 'hero-in-chat' : ''}`} aria-label="Sage workspace">
+              <InkBackdrop/>
+              <div className="hero-copy">
+                <div className="eyebrow"><Sparkles size={14}/> Knowledge assistant</div>
+                <h1>Ask your documents</h1>
+                {!active?.turns.length && <p>Find answers in your documentation, with clear references back to the original sources.</p>}
+              </div>
+              <HeroArt/>
+            </section>
             {!active?.turns.length ? <>
-              <section className="hero">
-                <div className="hero-copy">
-                  <div className="eyebrow"><Sparkles size={14}/> Knowledge assistant</div>
-                  <h1>Ask your documents</h1>
-                  <p>Find answers in your documentation, with clear references back to the original sources.</p>
-                </div>
-                <HeroArt/>
-              </section>
-              <section className="suggestions">
+              <section className="suggestions" data-guide="suggestions">
                 <div className="section-title-row"><div><h2>Suggested questions</h2>
                   <p>{sampleOnly ? 'Explore the sample documents with a question.' : 'Start exploring your connected sources.'}</p></div>
                   <span className="suggestion-spark"><Sparkles size={17}/></span>
@@ -300,14 +352,14 @@ export default function App() {
         </div>
         <div className="composer-wrap">
           <div className="composer-inner">
-            <form className="composer" onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(draft); }}>
+            <form className="composer" data-guide="composer" onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(draft); }}>
               <textarea ref={textRef} value={draft} maxLength={4000} onChange={e => setDraft(e.target.value)}
                 placeholder={docs.length ? 'Ask a question about your documents…' : 'Upload a document to get started…'}
                 aria-label="Ask a question about your documents" rows={2}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(draft); } }}/>
               <div className="composer-tools"><button type="button" className="attach-button" onClick={() => inputRef.current?.click()}><Plus size={17}/> Add source</button>
                 <div className="composer-actions">
-                <button className={`voice-button ${listening ? 'recording' : ''}`} type="button" onClick={toggleVoice}
+                <button data-guide="voice" className={`voice-button ${listening ? 'recording' : ''}`} type="button" onClick={toggleVoice}
                   aria-label={listening ? 'Stop voice input' : 'Ask by voice'} title={listening ? 'Stop listening' : 'Ask by voice'}>
                   {listening ? <Square size={16}/> : <Mic size={19}/>}
                 </button>
@@ -334,6 +386,16 @@ export default function App() {
         {!visibleDocs.length && <p className="side-empty">No documents found.</p>}</div>
       </div></div>}
     </main>
+    {guideStep !== null && !modal && <Guide step={guideStep} onStep={goToGuideStep} onClose={closeGuide} onAction={() => {
+      const target = guideSteps[guideStep].target;
+      if (target === 'upload') inputRef.current?.click();
+      else if (target === 'library') { closeGuide(); navigate('library'); }
+      else if (target === 'composer') { closeGuide(); textRef.current?.focus(); }
+      else if (target === 'voice') { closeGuide(); toggleVoice(); }
+      else if (target === 'suggestions') { closeGuide(); if (docs.length) void ask(sampleOnly ? suggestions[0].title : `Summarize ${docs[0].name}`); }
+      else if (target === 'history') { closeGuide(); startChat(); }
+      else if (target === 'settings') { closeGuide(); setModal('settings'); }
+    }}/>}
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification"><X size={16}/></button></div>}
     {modal && <div className="modal-backdrop" onMouseDown={() => setModal(null)}>
       <section className="modal" role="dialog" aria-modal="true" aria-label={modal === 'settings' ? 'Workspace settings' : 'Source details'} onMouseDown={e => e.stopPropagation()}>
@@ -343,6 +405,7 @@ export default function App() {
           <p>{model ? 'Relevant source excerpts and recent conversation are sent to the configured model to generate answers.' : 'For generated answers, set OPENAI_API_KEY or DEEPSEEK_API_KEY in the project’s .env file and restart the server. Local retrieval works without a key.'}</p>
           <div className="setting-line"><span className="suggestion-icon blue"><ShieldCheck size={19}/></span><div><strong>Storage</strong><p>Documents and chats are stored in this browser.</p></div></div>
           <p>Removing browser data also removes this workspace. See the project README for setup details.</p>
+          <button className="secondary-button" onClick={() => { setModal(null); goToGuideStep(0); }}>Replay Zest’s guide</button>
         </div> : selectedSource && <div className="modal-body">
           <div className="source-detail-title"><FileIcon format={'format' in selectedSource ? selectedSource.format : selectedSource.name.split('.').pop() || 'txt'}/><strong>{selectedSource.name}</strong></div>
           {'passages' in selectedSource ? <div className="passage-list">{selectedSource.passages.map(p => <div className="passage" key={p.id}><small>{p.location}</small><p>{p.text}</p></div>)}</div>
