@@ -1071,3 +1071,15 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
   object-fit: fill;
   pointer-events: none;
 }
+
+/* Sage leaf pointer for devices with a mouse or trackpad. */
+@media (hover: hover) and (pointer: fine) {
+  body {
+    --leaf-cursor: url('./leaf-cursor.svg') 5 28, auto;
+  }
+  body, body * { cursor: var(--leaf-cursor); }
+  body :is(input, textarea, [contenteditable="true"]) { cursor: text; }
+  body :is(input, textarea, button, select):disabled { cursor: not-allowed; }
+  body .sprout-grip { cursor: grab; }
+  body .sprout-grip:active { cursor: grabbing; }
+}
