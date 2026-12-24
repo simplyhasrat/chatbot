@@ -1041,16 +1041,33 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
 
 
 .landing-header .header-magnet { display: inline-flex; justify-self: end; }
-.liquid-button { position: relative; isolation: isolate; overflow: hidden; }
+/* A quiet green magnetic button with an iridescent surface. */
+.header-magnet { position: relative; }
+.landing-stage .landing-nav-button.liquid-button {
+  position: relative; isolation: isolate; overflow: hidden; border-radius: 999px;
+  color: #fff; border: 1px solid #729476; background: #426c49;
+  box-shadow: 0 3px 8px #10201635;
+}
+.liquid-label { position: relative; display: inline-flex; align-items: center; gap: 9px; }
 .liquid-button::before {
-  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse at var(--liquid-x, 50%) var(--liquid-y, 50%), #c0e8b978, transparent 68%);
-  opacity: 0; transition: opacity .25s ease;
+  content: ''; position: absolute; inset: -45%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(ellipse at var(--sheen-x, 45%) var(--sheen-y, 35%), #b2e2a8aa, transparent 30%),
+    conic-gradient(from 30deg at 52% 50%, #527c57, #739d87, #8e92b2, #c4ad73, #527c57, #527c57);
+  opacity: 0; transition: opacity .35s ease;
 }
-@media (prefers-reduced-motion: no-preference) and (pointer: fine) {
-  .liquid-button { will-change: transform; }
-  .liquid-button.liquid-active::before { opacity: 1; }
-}
+.liquid-active::before { opacity: .85; }
+.liquid-button:active { box-shadow: inset 0 2px 5px #142b1c66; }
 @media (prefers-reduced-motion: reduce), (pointer: coarse) {
   .liquid-button { transform: none !important; }
+  .liquid-button::before { transition: none; }
+}
+
+/* Keep the reference composition visible at every viewport size. */
+.landing-ink video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
 }

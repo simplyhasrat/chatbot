@@ -9,8 +9,8 @@ export function InkBackdrop({ landing = false }: { landing?: boolean }) {
     if (!canvas || !ctx) return;
 
     // Draw at a modest resolution for the soft edges and scale to the panel.
-    const width = landing ? 960 : 480;
-    const height = landing ? 540 : 320;
+    const width = landing ? 720 : 480;
+    const height = landing ? 520 : 320;
     canvas.width = width;
     canvas.height = height;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -24,7 +24,7 @@ export function InkBackdrop({ landing = false }: { landing?: boolean }) {
         frame = requestAnimationFrame(draw);
         return;
       }
-      if (previous) phase += Math.min(80, time - previous) * 0.00045;
+      if (previous) phase += Math.min(80, time - previous) * (landing ? 0.0008 : 0.00045);
       previous = time;
       const paper = ctx.createLinearGradient(0, 0, width, height);
       paper.addColorStop(0, '#f5edda');
@@ -100,5 +100,37 @@ export function InkBackdrop({ landing = false }: { landing?: boolean }) {
       reduced.removeEventListener('change', preferenceChanged);
     };
   }, [landing]);
-  return <div className={`ink-backdrop ${landing ? 'landing-ink' : ''}`} aria-hidden="true"><canvas ref={canvasRef}/></div>;
+  if (landing) return <LandingInkVideo/>;
+  return <div className="ink-backdrop" aria-hidden="true"><canvas ref={canvasRef}/></div>;
+}
+
+/** The supplied reference recording, cropped and prepared as a silent seamless loop. */
+function LandingInkVideo() {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => {
+      if (motion.matches || document.hidden) {
+        video.pause();
+        if (motion.matches) video.currentTime = 0;
+      } else {
+        void video.play().catch(() => { /* The poster remains available if playback is blocked. */ });
+      }
+    };
+    sync();
+    motion.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      video.pause();
+      motion.removeEventListener('change', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
+  const base = import.meta.env.BASE_URL;
+  return <div className="ink-backdrop landing-ink" aria-hidden="true">
+    <video ref={videoRef} muted playsInline loop preload="auto"
+      poster={`${base}sage-ink-poster.png`} src={`${base}sage-ink.mp4`} />
+  </div>;
 }
