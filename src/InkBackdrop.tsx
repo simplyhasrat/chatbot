@@ -9,8 +9,8 @@ export function InkBackdrop({ landing = false }: { landing?: boolean }) {
     if (!canvas || !ctx) return;
 
     // Draw at a modest resolution for the soft edges and scale to the panel.
-    const width = 480;
-    const height = 320;
+    const width = landing ? 960 : 480;
+    const height = landing ? 540 : 320;
     canvas.width = width;
     canvas.height = height;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -33,7 +33,7 @@ export function InkBackdrop({ landing = false }: { landing?: boolean }) {
       ctx.fillStyle = paper;
       ctx.fillRect(0, 0, width, height);
 
-      const center = width * .51;
+      const center = width * (landing ? .5 : .51);
       const inkWidth = (y: number, layer: number) => {
         const t = y / height;
         const slow = phase;
@@ -41,7 +41,7 @@ export function InkBackdrop({ landing = false }: { landing?: boolean }) {
           + .17 * Math.sin(t * 24 + slow * .85)
           + .09 * Math.cos(t * 37 - slow * .6);
         const taper = .78 + .22 * Math.cos(t * 7 - slow * .5);
-        return Math.max(3, (22 + lobes * 105) * taper * (1 - layer * .17) * (landing ? 1.55 : 1));
+        return Math.max(3, (22 + lobes * 105) * taper * (1 - layer * .17) * (landing ? 2.8 : 1));
       };
       const shape = (layer: number) => {
         ctx.beginPath();
@@ -55,10 +55,10 @@ export function InkBackdrop({ landing = false }: { landing?: boolean }) {
         ctx.closePath();
       };
       const layers = [
-        { blur: 11, color: '#749c73', alpha: .78 },
-        { blur: 7, color: '#37694e', alpha: .9 },
-        { blur: 6, color: '#174638', alpha: .94 },
-        { blur: 5, color: '#102e26', alpha: .9 }
+        { blur: landing ? 22 : 11, color: '#749c73', alpha: .78 },
+        { blur: landing ? 16 : 7, color: '#37694e', alpha: .9 },
+        { blur: landing ? 12 : 6, color: '#174638', alpha: .94 },
+        { blur: landing ? 10 : 5, color: '#102e26', alpha: .9 }
       ];
       layers.forEach((layer, i) => {
         ctx.save();
@@ -72,7 +72,7 @@ export function InkBackdrop({ landing = false }: { landing?: boolean }) {
 
       // Paired pools of light give the ink its mirrored, liquid appearance.
       for (let i = 0; i < 6; i++) {
-        const y = (i * 65 + 20 + Math.sin(phase * .7 + i) * 14);
+        const y = (i * (height / 5) + 20 + Math.sin(phase * .7 + i) * 14);
         const offset = 22 + 9 * Math.sin(phase + i * 1.7);
         const radius = 13 + 5 * Math.cos(phase * .8 + i);
         for (const side of [-1, 1]) {
