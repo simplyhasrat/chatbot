@@ -10,6 +10,7 @@ import { Sprout } from './Sprout';
 import { Guide, guideSteps } from './Guide';
 import { InkBackdrop } from './InkBackdrop';
 import { Landing } from './Landing';
+import { NotFound } from './NotFound';
 import { speechService } from './utils/speech';
 import { loadDocuments, readDocument, sampleDocuments, saveDocuments } from './rag/documents';
 import { extractAnswer, retrieve } from './rag/retrieve';
@@ -47,6 +48,7 @@ export default function App() {
   }, []);
   function openWorkspace() { window.location.hash = 'workspace'; }
   function openLanding() { window.location.hash = 'home'; }
+  if (!['/', '/index.html'].includes(window.location.pathname)) return <NotFound/>;
   return workspace ? <Workspace onHome={openLanding}/> : <Landing onOpen={openWorkspace}/>;
 }
 

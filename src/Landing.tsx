@@ -13,7 +13,7 @@ const faqs = [
   { question: 'Where are my documents and chats saved?', answer: 'Extracted passages are stored in your browser’s IndexedDB and chat history in localStorage. Clearing browser data removes them. When an AI provider is enabled, relevant excerpts and recent conversation turns are sent to that provider.' }
 ];
 
-function SageWordmark() {
+export function SageWordmark() {
   return <strong className="landing-wordmark" aria-label="Sage">
     <svg className="wordmark-cap" viewBox="10 105 258 185" aria-hidden="true" focusable="false">
       <path d="M221 186C244 158 211 109 180 112C148 115 148 145 179 179C211 214 199 244 170 263C127 292 52 286 25 257C2 230 38 182 86 172C123 164 154 172 163 189C174 209 145 224 123 220C112 218 117 208 130 202C158 190 227 189 258 203" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>

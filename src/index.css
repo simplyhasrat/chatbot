@@ -915,3 +915,40 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
 .scene-reviews .scene-content { display: flex; flex-direction: column; }
 .scene-reviews .landing-reviews { flex: 1; }
 .scene-panel { overflow: clip; }
+
+.not-found-page {
+  position: relative; isolation: isolate; min-height: 100dvh;
+  display: flex; flex-direction: column; color: #233d2c; background: #f5efdf;
+}
+.not-found-page > .landing-ink {
+  position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1;
+  -webkit-mask-image: none; mask-image: none;
+}
+.not-found-page > .landing-ink canvas { object-fit: fill; }
+.not-found-header {
+  margin: 16px 20px 0; padding: 8px 18px; border-radius: 999px;
+  border: 1px solid #ffffff60; background: #ffffff36;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+.not-found-brand { display: inline-flex; align-items: center; gap: 6px; color: #21452d; text-decoration: none; }
+.not-found-brand .brand-mark { width: 34px; height: 34px; flex-basis: 34px; }
+.not-found-main { flex: 1; display: grid; place-items: center; padding: 30px 20px 70px; }
+.not-found-card {
+  width: min(540px, 100%); text-align: center; padding: clamp(25px, 5vw, 54px);
+  border-radius: 28px; border: 1px solid #ffffff75; background: #f5efdfdf;
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  box-shadow: 0 16px 50px #102e2633;
+}
+.not-found-code { font-size: clamp(66px, 12vw, 112px); font-weight: 800; letter-spacing: -.09em; line-height: 1; color: #52764f; }
+.not-found-card h1 { margin: 12px 0; font-family: 'Pinyon Script', cursive; font-size: clamp(36px, 7vw, 64px); font-weight: 400; }
+.not-found-card p { color: #485c49; line-height: 1.6; }
+.not-found-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 24px; }
+.not-found-actions a {
+  display: inline-flex; align-items: center; gap: 8px; padding: 12px 17px;
+  border-radius: 999px; text-decoration: none; font-size: 14px; font-weight: 700;
+}
+.not-found-home { background: #254331; color: #fff; }
+.not-found-workspace { border: 1px solid #91a68b; color: #254331; }
+.not-found-actions a:hover { filter: brightness(.92); }
+.not-found-actions a:focus-visible, .not-found-brand:focus-visible { outline: 3px solid #779b76; outline-offset: 3px; }
+@media (max-width: 600px) { .not-found-header { margin: 10px 12px 0; } }

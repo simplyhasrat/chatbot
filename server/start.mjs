@@ -15,10 +15,21 @@ const server = createServer((req, res) => {
         const pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname);
         let path = resolve(root, '.' + pathname);
         if (path !== root && !path.startsWith(root + sep)) { res.writeHead(403); res.end(); return; }
-        if (path === root || !extname(path)) path = resolve(root, 'index.html');
-        if (!(await stat(path)).isFile()) throw new Error('Not a file');
+        let status = 200;
+        if (path === root || pathname === '/index.html') {
+          path = resolve(root, 'index.html');
+        } else {
+          try {
+            if (!(await stat(path)).isFile()) throw new Error('Not a file');
+          } catch {
+            const acceptsHtml = (req.headers.accept || '').includes('text/html');
+            if (!acceptsHtml && extname(path)) { res.writeHead(404); res.end(); return; }
+            path = resolve(root, 'index.html');
+            status = 404;
+          }
+        }
         const content = await readFile(path);
-        res.writeHead(200, { 'Content-Type': mime[extname(path)] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' });
+        res.writeHead(status, { 'Content-Type': mime[extname(path)] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' });
         res.end(req.method === 'HEAD' ? undefined : content);
       } catch { res.writeHead(404); res.end('Not found'); }
     })();
