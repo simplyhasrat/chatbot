@@ -777,22 +777,28 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
   border: 1px solid #d4dfcf; border-radius: 16px;
   background: #ffffffc9; overflow: hidden;
 }
-.landing-faq-item summary {
+.landing-faq-item .faq-trigger {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 18px 22px; cursor: pointer; font-weight: 700; list-style: none;
+  width: 100%; padding: 18px 22px; text-align: left; font-weight: 700;
+  color: inherit; background: transparent;
 }
-.landing-faq-item summary::-webkit-details-marker { display: none; }
-.landing-faq-item summary:focus-visible { outline: 3px solid #779b76; outline-offset: -3px; border-radius: 16px; }
-.landing-faq-item summary svg { flex-shrink: 0; color: #52764f; transition: transform .2s ease; }
-.landing-faq-item[open] summary svg { transform: rotate(180deg); }
+.landing-faq-item .faq-trigger:focus-visible { outline: 3px solid #779b76; outline-offset: -3px; border-radius: 16px; }
+.faq-trigger svg { flex-shrink: 0; color: #52764f; transition: transform .3s cubic-bezier(.2,.7,.2,1); }
+.landing-faq-item.is-open .faq-trigger svg { transform: rotate(180deg); }
+.faq-answer {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows .32s cubic-bezier(.2,.7,.2,1), opacity .2s ease;
+}
+.landing-faq-item.is-open .faq-answer { grid-template-rows: 1fr; opacity: 1; }
+.faq-answer-inner { min-height: 0; overflow: hidden; }
 .landing-faq-item p { padding: 0 22px 20px; color: #526452; line-height: 1.65; font-size: 15px; }
 @media (max-width: 760px) {
   .landing-faq { padding-top: 42px; padding-bottom: 48px; }
-  .landing-faq-item summary { padding: 16px; }
+  .landing-faq-item .faq-trigger { padding: 16px; }
   .landing-faq-item p { padding: 0 16px 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .landing-faq-item summary svg { transition: none; }
+  .faq-trigger svg, .faq-answer { transition: none; }
 }
 
 /* Section entrances */
@@ -1011,39 +1017,28 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
   to { opacity: 1; transform: translateX(0); }
 }
 
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .landing-feature {
-    transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease, background-color .25s ease;
-  }
-  .landing-feature .landing-feature-icon {
-    transition: transform .25s ease, background-color .25s ease, color .25s ease;
-  }
-  .landing-feature { --tilt: 1; }
-  .landing-feature:nth-child(2) { --tilt: -1; }
-  .landing-feature:hover {
-    transform: perspective(700px) translateY(-8px) rotateX(4deg) rotateY(calc(var(--tilt) * -5deg));
-    background-color: #e2efda;
-    border-color: #83a77d;
-    box-shadow: 0 18px 32px #29462d30;
-  }
-  .landing-feature:hover .landing-feature-icon {
-    transform: translateY(-2px) rotate(-5deg);
-    background: #b8d4ac;
-    color: #254b30;
-  }
-}
-
-.landing-feature.card-springing {
+/* The pointer controls the highlight. The spring can settle independently. */
+.landing-feature {
   transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.landing-feature .landing-feature-icon {
+  transition: background-color .2s ease, color .2s ease, transform .2s ease;
+}
+.landing-feature.card-hovered {
   background-color: #e2efda; border-color: #83a77d;
   box-shadow: 0 12px 26px #29462d30;
 }
-
+.landing-feature.card-hovered .landing-feature-icon {
+  background: #b8d4ac; color: #254b30; transform: translateY(-2px) rotate(-5deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-feature, .landing-feature .landing-feature-icon { transition: none; }
+}
 
 .landing-header .header-magnet { display: inline-flex; justify-self: end; }
 /* A quiet green magnetic button with an iridescent surface. */
-.header-magnet { position: relative; }
-.landing-stage .landing-nav-button.liquid-button {
+.magnetic-button-wrap { position: relative; display: inline-flex; vertical-align: middle; }
+.landing .liquid-button {
   position: relative; isolation: isolate; overflow: hidden; border-radius: 999px;
   color: #fff; border: 1px solid #729476; background: #426c49;
   box-shadow: 0 3px 8px #10201635;
@@ -1082,4 +1077,18 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
   body :is(input, textarea, button, select):disabled { cursor: not-allowed; }
   body .sprout-grip { cursor: grab; }
   body .sprout-grip:active { cursor: grabbing; }
+}
+
+/* Keep the sheen above the button surface and below its label. */
+.landing .liquid-button::before {
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse at var(--sheen-x, 45%) var(--sheen-y, 35%), #c7e9b4b0, transparent 42%),
+    conic-gradient(from 30deg at 52% 50%, #527c57, #739d87, #8e92b2, #c4ad73, #527c57);
+}
+.landing .liquid-button .liquid-label { z-index: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .landing .liquid-button:hover::before { opacity: .85; }
 }

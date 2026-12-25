@@ -53,7 +53,7 @@ export function FeatureCard({ icon: Icon, title, text, step }: {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const state = motion.current;
     state.hovered = true;
-    event.currentTarget.classList.add('card-springing');
+    event.currentTarget.classList.add('card-springing', 'card-hovered');
     aim(event);
     if (!state.frame) state.frame = requestAnimationFrame(tick);
   }
@@ -61,6 +61,7 @@ export function FeatureCard({ icon: Icon, title, text, step }: {
   function leave(event: PointerEvent<HTMLElement>) {
     const state = motion.current;
     state.hovered = false;
+    event.currentTarget.classList.remove('card-hovered');
     if (state.pointer !== -1) return;
     state.target = rest();
     if (!state.frame && event.currentTarget.classList.contains('card-springing')) {
@@ -84,12 +85,29 @@ export function FeatureCard({ icon: Icon, title, text, step }: {
     const state = motion.current;
     if (state.pointer !== event.pointerId) return;
     state.pointer = -1;
-    if (state.hovered && event.pointerType !== 'touch') aim(event);
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    state.hovered = event.pointerType !== 'touch' && !!hit && event.currentTarget.contains(hit);
+    event.currentTarget.classList.toggle('card-hovered', state.hovered);
+    if (state.hovered) aim(event);
     else state.target = rest();
     if (!state.frame) state.frame = requestAnimationFrame(tick);
   }
 
-  useEffect(() => () => cancelAnimationFrame(motion.current.frame), []);
+  useEffect(() => {
+    const reset = () => {
+      const state = motion.current;
+      state.hovered = false;
+      state.pointer = -1;
+      state.target = rest();
+      card.current?.classList.remove('card-hovered');
+      if (!state.frame) state.frame = requestAnimationFrame(tick);
+    };
+    window.addEventListener('blur', reset);
+    return () => {
+      window.removeEventListener('blur', reset);
+      cancelAnimationFrame(motion.current.frame);
+    };
+  }, []);
 
   return <article ref={card} className="landing-feature"
     onPointerEnter={hover} onPointerLeave={leave}

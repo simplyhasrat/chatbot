@@ -46,21 +46,24 @@ export function MagneticButton({ children, onClick, className }: {
       const distance = Math.hypot(Math.max(0, Math.abs(dx) - rect.width / 2), Math.max(0, Math.abs(dy) - rect.height / 2));
       if (distance > 45) { reset(); return; }
       const pull = 1 - distance / 45;
-      s.tx = Math.max(-12, Math.min(12, dx * .22)) * pull;
-      s.ty = Math.max(-8, Math.min(8, dy * .35)) * pull;
+      s.tx = Math.max(-16, Math.min(16, dx * .3)) * pull;
+      s.ty = Math.max(-11, Math.min(11, dy * .45)) * pull;
       element.style.setProperty('--sheen-x', `${50 + dx / rect.width * 100}%`);
       element.style.setProperty('--sheen-y', `${50 + dy / rect.height * 100}%`);
       element.classList.add('liquid-active');
       start();
     };
+    const enter = (event: PointerEvent) => move(event);
     const preference = () => { if (motion.matches) reset(); };
-    window.addEventListener('pointermove', move, { passive: true });
+    host.addEventListener('pointerenter', enter);
+    window.addEventListener('pointermove', move, { passive: true, capture: true });
     window.addEventListener('blur', reset);
     document.documentElement.addEventListener('pointerleave', reset);
     motion.addEventListener('change', preference);
     return () => {
       cancelAnimationFrame(s.frame);
-      window.removeEventListener('pointermove', move);
+      host.removeEventListener('pointerenter', enter);
+      window.removeEventListener('pointermove', move, true);
       window.removeEventListener('blur', reset);
       document.documentElement.removeEventListener('pointerleave', reset);
       motion.removeEventListener('change', preference);

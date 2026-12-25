@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUp, BookOpen, FileUp, MessagesSquare, ChevronDown, ExternalLink } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { BrandMark } from './Artwork';
 import { InkBackdrop } from './InkBackdrop';
 import { Reviews } from './Reviews';
@@ -14,6 +14,20 @@ const faqs = [
   { question: 'Can I ask questions out loud?', answer: 'Yes. Use the microphone in the workspace in a supported browser and allow microphone access when prompted.' },
   { question: 'Where are my documents and chats saved?', answer: 'Extracted passages are stored in your browser’s IndexedDB and chat history in localStorage. Clearing browser data removes them. When an AI provider is enabled, relevant excerpts and recent conversation turns are sent to that provider.' }
 ];
+
+function FaqItem({ question, answer }: { question: string; answer: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return <div className={`landing-faq-item${open ? ' is-open' : ''}`}>
+    <button type="button" className="faq-trigger" aria-expanded={open}
+      aria-controls={id} onClick={() => setOpen(value => !value)}>
+      {question}<ChevronDown size={20} aria-hidden="true"/>
+    </button>
+    <div className="faq-answer" id={id} aria-hidden={!open}>
+      <div className="faq-answer-inner"><p>{answer}</p></div>
+    </div>
+  </div>;
+}
 
 export function SageWordmark() {
   return <strong className="landing-wordmark" aria-label="Sage">
@@ -145,7 +159,7 @@ export function Landing({ onOpen }: { onOpen: () => void }) {
                   { icon: BookOpen, title: 'Follow the sources', text: 'Open numbered citations to see the passages behind each answer.' }
                 ].map(({ icon, title, text }, i) => <FeatureCard key={title} icon={icon} title={title} text={text} step={i + 1}/>)}
               </div>
-              <button className="landing-primary" onClick={onOpen}>Open Sage workspace <ArrowRight size={18}/></button>
+              <MagneticButton className="landing-primary" onClick={onOpen}>Open Sage workspace <ArrowRight size={18}/></MagneticButton>
             </div>
           </section>
         </div></div>
@@ -155,9 +169,7 @@ export function Landing({ onOpen }: { onOpen: () => void }) {
               <div className="landing-eyebrow"><span/> FAQs</div>
               <h2 id="faq-title">Frequently asked questions</h2>
               <div className="landing-faq-list">
-                {faqs.map(({ question, answer }) => <details className="landing-faq-item" key={question}>
-                  <summary>{question}<ChevronDown size={20} aria-hidden="true"/></summary><p>{answer}</p>
-                </details>)}
+                {faqs.map(({ question, answer }) => <FaqItem key={question} question={question} answer={answer}/>)}
               </div>
             </div>
           </section>
