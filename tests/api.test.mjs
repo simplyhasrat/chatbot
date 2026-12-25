@@ -5,33 +5,67 @@ import { createRagHandler } from '../server/rag-api.mjs';
 function response() {
   return { code: 0, body: '', writeHead(code) { this.code = code; }, end(body) { this.body = body; } };
 }
-test('reports local mode without exposing credentials', async () => {
+const authEnv = {
+  NEXT_PUBLIC_SUPABASE_URL: 'https://sage-test.supabase.co',
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key'
+};
+const authHeaders = { authorization: 'Bearer valid-user-token' };
+function mockAuth(t, nextFetch = async () => { throw new Error('Unexpected request'); }) {
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (String(url) === `${authEnv.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/user`) {
+      assert.equal(options.headers.apikey, authEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+      assert.equal(options.headers.Authorization, authHeaders.authorization);
+      return { ok: true, status: 200 };
+    }
+    return nextFetch(url, options);
+  });
+}
+test('rejects API requests without a Supabase session', async () => {
   const res = response();
-  await createRagHandler({})({ url: '/api/status', method: 'GET', headers: {} }, res, () => {});
+  await createRagHandler(authEnv)({ url: '/api/status', method: 'GET', headers: {} }, res, () => {});
+  assert.equal(res.code, 401);
+});
+test('fails closed when Supabase server configuration is missing', async () => {
+  const res = response();
+  await createRagHandler({})({ url: '/api/status', method: 'GET', headers: authHeaders }, res, () => {});
+  assert.equal(res.code, 503);
+});
+test('rejects expired or invalid Supabase access tokens', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 401 }));
+  const res = response();
+  await createRagHandler(authEnv)({ url: '/api/status', method: 'GET', headers: authHeaders }, res, () => {});
+  assert.equal(res.code, 401);
+});
+test('reports local mode without exposing credentials to an authenticated user', async (t) => {
+  mockAuth(t);
+  const res = response();
+  await createRagHandler(authEnv)({ url: '/api/status', method: 'GET', headers: authHeaders }, res, () => {});
   assert.equal(res.code, 200);
   assert.deepEqual(JSON.parse(res.body), { generated: false, model: null, provider: null });
 });
-test('rejects generation without a configured key', async () => {
+test('rejects generation without a configured key', async (t) => {
+  mockAuth(t);
   const res = response();
-  await createRagHandler({})({ url: '/api/answer', method: 'POST', headers: {} }, res, () => {});
+  await createRagHandler(authEnv)({ url: '/api/answer', method: 'POST', headers: authHeaders }, res, () => {});
   assert.equal(res.code, 503);
 });
-test('rejects cross-origin model requests', async () => {
+test('rejects cross-origin model requests', async (t) => {
   const res = response();
-  await createRagHandler({ OPENAI_API_KEY: 'test' })({ url: '/api/answer', method: 'POST', headers: { origin: 'https://example.com', host: 'localhost:3000' } }, res, () => {});
+  await createRagHandler({ ...authEnv, OPENAI_API_KEY: 'test' })({ url: '/api/answer', method: 'POST',
+    headers: { origin: 'https://example.com', host: 'localhost:3000' } }, res, () => {});
   assert.equal(res.code, 403);
 });
 test('generates an answer from supplied excerpts without exposing the key', async (t) => {
   let request;
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
+  mockAuth(t, async (url, options) => {
     request = { url, options };
     return { ok: true, json: async () => ({ choices: [{ message: { content: 'Logs are retained for 90 days. [1]' } }] }) };
   });
   const body = JSON.stringify({ question: 'How long are logs retained?', sources: [{ name: 'Audit', text: 'Logs are retained for 90 days.' }], history: [] });
-  const req = { url: '/api/answer', method: 'POST', headers: { host: 'localhost:3000', origin: 'http://localhost:3000' },
+  const req = { url: '/api/answer', method: 'POST', headers: { ...authHeaders, host: 'localhost:3000', origin: 'http://localhost:3000' },
     async *[Symbol.asyncIterator]() { yield body; } };
   const res = response();
-  await createRagHandler({ OPENAI_API_KEY: 'test-key' })(req, res, () => {});
+  await createRagHandler({ ...authEnv, OPENAI_API_KEY: 'test-key' })(req, res, () => {});
   assert.equal(res.code, 200);
   assert.match(JSON.parse(res.body).answer, /\[1\]/);
   assert.equal(request.url, 'https://api.openai.com/v1/chat/completions');
@@ -40,15 +74,15 @@ test('generates an answer from supplied excerpts without exposing the key', asyn
 });
 test('uses DeepSeek when its key is configured', async (t) => {
   let request;
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
+  mockAuth(t, async (url, options) => {
     request = { url, options };
     return { ok: true, json: async () => ({ choices: [{ message: { content: 'Answer [1]' } }] }) };
   });
-  const handler = createRagHandler({ DEEPSEEK_API_KEY: 'deepseek-test' });
+  const handler = createRagHandler({ ...authEnv, DEEPSEEK_API_KEY: 'deepseek-test' });
   const status = response();
-  await handler({ url: '/api/status', method: 'GET', headers: {} }, status, () => {});
+  await handler({ url: '/api/status', method: 'GET', headers: authHeaders }, status, () => {});
   assert.deepEqual(JSON.parse(status.body), { generated: true, model: 'deepseek-flash', provider: 'deepseek' });
-  const req = { url: '/api/answer', method: 'POST', headers: {}, async *[Symbol.asyncIterator]() {
+  const req = { url: '/api/answer', method: 'POST', headers: authHeaders, async *[Symbol.asyncIterator]() {
     yield JSON.stringify({ question: 'What?', sources: [{ name: 'Doc', text: 'Answer' }] });
   } };
   const res = response();
@@ -58,9 +92,10 @@ test('uses DeepSeek when its key is configured', async (t) => {
   assert.equal(request.options.headers.Authorization, 'Bearer deepseek-test');
   assert.equal(JSON.parse(request.options.body).model, 'deepseek-flash');
 });
-test('honors explicit provider selection when both keys exist', async () => {
+test('honors explicit provider selection when both keys exist', async (t) => {
+  mockAuth(t);
   const res = response();
-  await createRagHandler({ AI_PROVIDER: 'deepseek', OPENAI_API_KEY: 'a', DEEPSEEK_API_KEY: 'b', DEEPSEEK_MODEL: 'custom' })(
-    { url: '/api/status', method: 'GET', headers: {} }, res, () => {});
+  await createRagHandler({ ...authEnv, AI_PROVIDER: 'deepseek', OPENAI_API_KEY: 'a', DEEPSEEK_API_KEY: 'b', DEEPSEEK_MODEL: 'custom' })(
+    { url: '/api/status', method: 'GET', headers: authHeaders }, res, () => {});
   assert.deepEqual(JSON.parse(res.body), { generated: true, model: 'custom', provider: 'deepseek' });
 });

@@ -78,21 +78,37 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error);
   });
 }
-export async function loadDocuments(): Promise<SourceDocument[] | undefined> {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction('workspace', 'readonly');
-    const request = transaction.objectStore('workspace').get('documents');
-    request.onsuccess = () => resolve(request.result as SourceDocument[] | undefined);
-    request.onerror = () => reject(request.error);
-    transaction.oncomplete = () => db.close();
-  });
-}
-export async function saveDocuments(documents: SourceDocument[]): Promise<void> {
+export async function loadDocuments(userId: string): Promise<SourceDocument[] | undefined> {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('workspace', 'readwrite');
-    transaction.objectStore('workspace').put(documents, 'documents');
+    const store = transaction.objectStore('workspace');
+    const request = store.get(`documents:${userId}`);
+    request.onsuccess = () => {
+      if (request.result !== undefined) {
+        resolve(request.result as SourceDocument[]);
+        return;
+      }
+      const legacy = store.get('documents');
+      legacy.onsuccess = () => {
+        if (legacy.result !== undefined) {
+          store.put(legacy.result, `documents:${userId}`);
+          store.delete('documents');
+        }
+        resolve(legacy.result as SourceDocument[] | undefined);
+      };
+      legacy.onerror = () => reject(legacy.error);
+    };
+    request.onerror = () => reject(request.error);
+    transaction.oncomplete = () => db.close();
+    transaction.onerror = () => { db.close(); reject(transaction.error); };
+  });
+}
+export async function saveDocuments(documents: SourceDocument[], userId: string): Promise<void> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('workspace', 'readwrite');
+    transaction.objectStore('workspace').put(documents, `documents:${userId}`);
     transaction.oncomplete = () => { db.close(); resolve(); };
     transaction.onerror = () => { db.close(); reject(transaction.error); };
   });

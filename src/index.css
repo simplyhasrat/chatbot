@@ -231,6 +231,43 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
 }
 
 /* Forest surfaces for the original Sage Chat dark theme. */
+.auth-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at 50% 12%, #e8f1e8 0%, transparent 48%), #f4f7f4;
+}
+.auth-card {
+  width: min(100%, 430px);
+  padding: 38px;
+  border: 1px solid #e1e9e1;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 18px 55px #30443112;
+}
+.auth-brand { display: flex; align-items: center; gap: 9px; color: #355238; font-size: 19px; font-weight: 800; letter-spacing: -.5px; }
+.auth-leaf { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 11px; color: #fff; background: #5f8260; }
+.auth-eyebrow { margin-top: 30px; color: #5f8260; font-size: 11px; font-weight: 700; letter-spacing: 1.15px; text-transform: uppercase; }
+.auth-card h1 { margin-top: 7px; color: #293b2a; font-size: 29px; letter-spacing: -1.2px; }
+.auth-description { margin-top: 8px; color: #687568; font-size: 14px; line-height: 1.6; }
+.auth-form { display: flex; flex-direction: column; margin-top: 25px; }
+.auth-form label { margin: 0 0 7px; color: #455546; font-size: 12px; font-weight: 700; }
+.auth-form input { width: 100%; height: 44px; margin-bottom: 17px; padding: 0 12px; border: 1px solid #dce6dc; border-radius: 10px; background: #fff; color: #19251a; font-size: 14px; }
+.auth-form input:focus { border-color: #82a982; outline: 3px solid #e6f0e6; }
+.auth-submit { min-height: 45px; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 2px; border-radius: 10px; background: #5f8260; color: #fff; font-size: 14px; font-weight: 700; }
+.auth-submit:hover:not(:disabled) { background: #4b674c; }
+.auth-submit:disabled { opacity: .7; }
+.auth-feedback { margin: -4px 0 14px; font-size: 12px; line-height: 1.5; }
+.auth-feedback.error { color: #b43d4e; }
+.auth-feedback.success { color: #3d7655; }
+.auth-switch { margin-top: 19px; color: #687568; font-size: 12px; text-align: center; }
+.auth-switch button { margin-left: 5px; color: #4b674c; font-weight: 700; }
+.auth-switch button:hover { text-decoration: underline; }
+.auth-security { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 28px; color: #778477; font-size: 11px; }
+.auth-spinner { animation: auth-spin 1s linear infinite; }
+@keyframes auth-spin { to { transform: rotate(360deg); } }
+@media (max-width: 480px) { .auth-page { padding: 16px; } .auth-card { padding: 28px 22px; } }
 .dark {
   color-scheme: dark;
   --ink: #e7efe7;

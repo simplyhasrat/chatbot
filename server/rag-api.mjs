@@ -1,4 +1,6 @@
 export function createRagHandler(env = process.env) {
+  const supabaseUrl = (env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/+$/, '');
+  const supabaseKey = env.VITE_SUPABASE_PUBLISHABLE_KEY || env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const provider = env.AI_PROVIDER?.trim().toLowerCase() || (env.OPENAI_API_KEY?.trim() ? 'openai' : env.DEEPSEEK_API_KEY?.trim() ? 'deepseek' : null);
   const config = provider === 'openai'
     ? { key: env.OPENAI_API_KEY?.trim(), model: env.OPENAI_MODEL || 'gpt-4o-mini', url: 'https://api.openai.com/v1/chat/completions' }
@@ -11,19 +13,41 @@ export function createRagHandler(env = process.env) {
     res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
   };
+  async function verifySession(req) {
+    const authorization = req.headers.authorization;
+    if (typeof authorization !== 'string' || !/^Bearer\s+\S+$/.test(authorization)) return false;
+    if (!supabaseUrl || !supabaseKey) return null;
+    try {
+      const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        headers: { apikey: supabaseKey, Authorization: authorization },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (response.status >= 500 || response.status === 429) return null;
+      return response.ok;
+    } catch {
+      return null;
+    }
+  }
   return async (req, res, next) => {
     const path = (req.url || '').split('?')[0];
     if (!path.startsWith('/api/')) return next();
-    if (path === '/api/status' && req.method === 'GET') return send(res, 200, { generated: Boolean(key), model: key ? model : null, provider: key ? provider : null });
-    if (path !== '/api/answer' || req.method !== 'POST') return send(res, 404, { error: 'Not found' });
-    if (!key) return send(res, 503, { error: 'No model is configured.' });
-    // Reject cross-origin browser requests to this local service.
-    const origin = req.headers.origin;
-    if (origin) {
-      try {
-        if (new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'Origin not allowed.' });
-      } catch { return send(res, 403, { error: 'Origin not allowed.' }); }
+    const isStatus = path === '/api/status' && req.method === 'GET';
+    const isAnswer = path === '/api/answer' && req.method === 'POST';
+    if (!isStatus && !isAnswer) return send(res, 404, { error: 'Not found' });
+    if (isAnswer) {
+      // Reject cross-origin browser requests to this local service.
+      const origin = req.headers.origin;
+      if (origin) {
+        try {
+          if (new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'Origin not allowed.' });
+        } catch { return send(res, 403, { error: 'Origin not allowed.' }); }
+      }
     }
+    const authenticated = await verifySession(req);
+    if (authenticated === null) return send(res, 503, { error: 'Authentication service is unavailable or not configured.' });
+    if (!authenticated) return send(res, 401, { error: 'Authentication required.' });
+    if (isStatus) return send(res, 200, { generated: Boolean(key), model: key ? model : null, provider: key ? provider : null });
+    if (!key) return send(res, 503, { error: 'No model is configured.' });
     try {
       let body = '';
       for await (const chunk of req) {

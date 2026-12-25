@@ -13,6 +13,12 @@ npm run dev
 
 Open http://127.0.0.1:3000. Three clearly labeled sample documents are included for exploration. Remove them from Document library when you are ready to use your own sources.
 
+## Sign in with Supabase
+
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env` using the values from your Supabase project's API settings, then restart the app. Existing `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` entries are also supported. Sign in with email and password, or create an account; if email confirmation is enabled in Supabase, confirm the address before signing in. The browser only uses the project's public/publishable key—never put a Supabase secret or service-role key in a `VITE_` variable. The local model API verifies the signed-in user's access token with Supabase.
+
+Documents and chat history remain in browser storage, separated by signed-in user on that browser. Existing single-user browser data is moved into the first account that signs in. Data is not synced to Supabase or shared between devices.
+
 ## Git and terminal in VS Code
 
 Open `Sage.code-workspace` in VS Code to use the project workspace. On macOS you can open it from the project folder with:
@@ -47,7 +53,7 @@ Documents and extracted passages are saved in IndexedDB. Chat history is saved i
 
 Copy `.env.example` to `.env` and set `OPENAI_API_KEY` or `DEEPSEEK_API_KEY`. Optionally set `OPENAI_MODEL` or `DEEPSEEK_MODEL`. If both keys are set, OpenAI is selected by default. Set `AI_PROVIDER=deepseek` or `AI_PROVIDER=openai` to choose explicitly. Restart the server. Keys stay on the server. The app sends the question, relevant excerpts, and up to four recent turns to the selected provider for an answer. Provider usage may incur charges. Review your data handling requirements before enabling this.
 
-The server binds to the loopback interface. This is a single-user local application without authentication. Add authentication, authorization, rate limiting, and appropriate data protections before exposing it to other users.
+The server binds to the loopback interface. Authentication is provided by Supabase; the local model API requires a valid Supabase access token.
 
 ## Build and verify
 
