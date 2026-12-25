@@ -1,13 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowRight, Leaf, LoaderCircle } from 'lucide-react';
+import { ArrowRight, Leaf, LoaderCircle, X } from 'lucide-react';
+import { BrandMark } from './Artwork';
+import { SageWordmark } from './Landing';
 
 interface AuthScreenProps {
   client: SupabaseClient;
   initialError?: string;
+  onClose: () => void;
 }
 
-export function AuthScreen({ client, initialError = '' }: AuthScreenProps) {
+export function AuthScreen({ client, initialError = '', onClose }: AuthScreenProps) {
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -36,9 +39,10 @@ export function AuthScreen({ client, initialError = '' }: AuthScreenProps) {
     }
   }
 
-  return <main className="auth-page">
-    <section className="auth-card" aria-labelledby="auth-title">
-      <div className="auth-brand"><span className="auth-leaf"><Leaf size={22} fill="currentColor"/></span><span>Sage</span></div>
+  return <section className="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title"
+    onMouseDown={event => event.stopPropagation()}>
+      <button className="auth-close" onClick={onClose} aria-label="Close sign-in"><X size={18}/></button>
+      <div className="landing-brand auth-brand"><BrandMark/><SageWordmark/></div>
       <p className="auth-eyebrow">Your private workspace</p>
       <h1 id="auth-title">{creatingAccount ? 'Create your account' : 'Welcome back'}</h1>
       <p className="auth-description">Sign in to continue to your document workspace.</p>
@@ -65,6 +69,5 @@ export function AuthScreen({ client, initialError = '' }: AuthScreenProps) {
         }}>{creatingAccount ? 'Sign in' : 'Create an account'}</button>
       </p>
       <p className="auth-security"><Leaf size={14}/> Secure sign-in powered by Supabase</p>
-    </section>
-  </main>;
+    </section>;
 }

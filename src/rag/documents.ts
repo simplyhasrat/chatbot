@@ -94,8 +94,22 @@ export async function loadDocuments(userId: string): Promise<SourceDocument[] | 
         if (legacy.result !== undefined) {
           store.put(legacy.result, `documents:${userId}`);
           store.delete('documents');
+          resolve(legacy.result as SourceDocument[]);
+          return;
         }
-        resolve(legacy.result as SourceDocument[] | undefined);
+        if (userId === 'guest') {
+          resolve(undefined);
+          return;
+        }
+        const guest = store.get('documents:guest');
+        guest.onsuccess = () => {
+          if (guest.result !== undefined) {
+            store.put(guest.result, `documents:${userId}`);
+            store.delete('documents:guest');
+          }
+          resolve(guest.result as SourceDocument[] | undefined);
+        };
+        guest.onerror = () => reject(guest.error);
       };
       legacy.onerror = () => reject(legacy.error);
     };

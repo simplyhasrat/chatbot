@@ -40,7 +40,11 @@ export function SageWordmark() {
   </strong>;
 }
 
-export function Landing({ onOpen }: { onOpen: () => void }) {
+export function Landing({ onOpen, onLogin, showLogin }: {
+  onOpen: () => void;
+  onLogin: () => void;
+  showLogin: boolean;
+}) {
   const landingRef = useRef<HTMLDivElement>(null);
   const storyRef = useRef<HTMLDivElement>(null);
   const arrivals = useRef<number[]>([]);
@@ -134,7 +138,10 @@ export function Landing({ onOpen }: { onOpen: () => void }) {
                 <button className="landing-nav-link" onClick={() => goTo(2)}>FAQs</button>
                 <button className="landing-nav-link" onClick={() => goTo(3)}>Reviews</button>
               </nav>
-              <MagneticButton className="landing-nav-button" onClick={onOpen}>Open workspace <ArrowRight size={16}/></MagneticButton>
+              <div className="landing-header-actions">
+                {showLogin && <button className="landing-login" onClick={onLogin}>Log in</button>}
+                <MagneticButton className="landing-nav-button" onClick={onOpen}>Open workspace <ArrowRight size={16}/></MagneticButton>
+              </div>
             </header>
             <main className="landing-hero">
               <div className="landing-copy">

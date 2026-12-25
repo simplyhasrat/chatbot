@@ -3,7 +3,7 @@ import {
   ArrowRight, ArrowUp, BookOpen, ChevronRight,
   CloudUpload, FileText, FolderOpen, Layers3, Menu, MessageSquare,
   MessagesSquare, Plus, Search, Settings2, ShieldCheck, Sparkles, Trash2, X, ListChecks, Sun, Moon,
-  Lightbulb, PanelsTopLeft, PanelLeftClose, Mic, Square, LogOut, LoaderCircle, Leaf
+  Lightbulb, PanelsTopLeft, PanelLeftClose, Mic, Square, LogOut, LogIn
 } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
 import { BrandMark, HeroArt, LeafPet } from './Artwork';
@@ -17,7 +17,7 @@ import { speechService } from './utils/speech';
 import { loadDocuments, readDocument, sampleDocuments, saveDocuments } from './rag/documents';
 import { extractAnswer, retrieve } from './rag/retrieve';
 import type { Chat, Citation, SourceDocument, Turn } from './rag/types';
-import { supabase, supabaseConfigured } from './utils/supabase';
+import { supabase } from './utils/supabase';
 
 const CHAT_KEY = 'documind-chats-v1';
 const ACTIVE_KEY = 'documind-active-v1';
@@ -27,7 +27,7 @@ function initialChats(userId: string): Chat[] {
   try {
     const key = `${CHAT_KEY}:${userId}`;
     const saved = localStorage.getItem(key);
-    const legacy = saved ? null : localStorage.getItem(CHAT_KEY);
+    const legacy = saved || userId === 'guest' ? null : localStorage.getItem(CHAT_KEY);
     const stored = JSON.parse(saved || legacy || 'null');
     if (!saved && legacy && Array.isArray(stored)) {
       localStorage.setItem(key, legacy);
@@ -40,7 +40,7 @@ function initialActiveId(userId: string): string {
   const key = `${ACTIVE_KEY}:${userId}`;
   const saved = localStorage.getItem(key);
   if (saved) return saved;
-  const legacy = localStorage.getItem(ACTIVE_KEY) || '';
+  const legacy = userId === 'guest' ? '' : localStorage.getItem(ACTIVE_KEY) || '';
   if (legacy) {
     localStorage.setItem(key, legacy);
     localStorage.removeItem(ACTIVE_KEY);
@@ -65,9 +65,11 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState(() => window.location.hash === '#workspace');
   useEffect(() => {
-    if (!client) return;
+    if (!client) { setAuthReady(true); return; }
     const { data: { subscription } } = client.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       setAuthReady(true);
@@ -84,35 +86,84 @@ export default function App() {
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
+  useEffect(() => {
+    if (session) setLoginOpen(false);
+  }, [session]);
+  useEffect(() => {
+    if (!authReady || pendingQuestion === null) return;
+    if (session) setLoginOpen(false);
+    else setLoginOpen(true);
+  }, [authReady, pendingQuestion, session]);
+  useEffect(() => {
+    if (!loginOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeLogin();
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [loginOpen]);
   function openWorkspace() { window.location.hash = 'workspace'; }
+  function closeLogin() {
+    setLoginOpen(false);
+    setPendingQuestion(null);
+  }
+  function requestLogin(question?: string) {
+    if (question !== undefined) setPendingQuestion(question);
+    setLoginOpen(true);
+  }
   if (!['/', '/index.html'].includes(window.location.pathname)) return <NotFound/>;
-  if (!supabaseConfigured || !client) return <AuthConfigurationError/>;
-  if (!authReady) return <div className="auth-page"><LoaderCircle className="auth-spinner" size={28} aria-label="Loading session"/></div>;
-  if (!session) return <AuthScreen client={client} initialError={authError}/>;
-  return workspace ? <Workspace session={session} onSignOut={async () => {
-    const { error } = await client.auth.signOut();
-    return error?.message;
-  }}/> : <Landing onOpen={openWorkspace}/>;
+  return <>
+    {workspace
+      ? <Workspace key={session?.user.id ?? 'guest'} session={session}
+        onRequireLogin={requestLogin}
+        pendingQuestion={pendingQuestion}
+        onPendingQuestionHandled={() => setPendingQuestion(null)}
+        onOpenLogin={() => requestLogin()}
+        onSignOut={client ? async () => {
+          const { error } = await client.auth.signOut();
+          return error?.message;
+        } : undefined}/>
+      : <Landing onOpen={openWorkspace} onLogin={() => requestLogin()}
+        showLogin={!session && (!client || authReady)}/>}
+    {loginOpen && <div className="auth-page" onMouseDown={event => {
+      if (event.target === event.currentTarget) closeLogin();
+    }}>
+      {client
+        ? <AuthScreen client={client} initialError={authError} onClose={closeLogin}/>
+        : <AuthConfigurationError onClose={closeLogin}/>}
+    </div>}
+  </>;
 }
 
-function AuthConfigurationError() {
-  return <main className="auth-page"><section className="auth-card" role="alert">
-    <div className="auth-brand"><span className="auth-leaf"><Leaf size={22} fill="currentColor"/></span><span>Sage</span></div>
-    <h1>Sign-in is not configured</h1>
-    <p className="auth-description">Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in your .env file, then restart the app.</p>
-  </section></main>;
+function AuthConfigurationError({ onClose }: { onClose: () => void }) {
+  return <section className="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-config-title"
+    onMouseDown={event => event.stopPropagation()}>
+    <button className="auth-close" onClick={onClose} aria-label="Close sign-in"><X size={18}/></button>
+    <div className="landing-brand auth-brand"><BrandMark/><SageWordmark/></div>
+    <h1 id="auth-config-title">Sign-in is not configured</h1>
+    <p className="auth-description" role="alert">Set the Supabase project URL and publishable key in your .env file, then restart the app.</p>
+  </section>;
 }
 
-function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => Promise<string | undefined> }) {
-  const { user } = session;
+function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPendingQuestionHandled, onOpenLogin }: {
+  session: Session | null;
+  onSignOut?: () => Promise<string | undefined>;
+  onRequireLogin: (question: string) => void;
+  pendingQuestion: string | null;
+  onPendingQuestionHandled: () => void;
+  onOpenLogin: () => void;
+}) {
+  const user = session?.user;
+  const userId = user?.id ?? 'guest';
   const [docs, setDocs] = useState<SourceDocument[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [chats, setChats] = useState<Chat[]>(() => initialChats(user.id));
-  const [activeId, setActiveId] = useState(() => initialActiveId(user.id));
+  const [chats, setChats] = useState<Chat[]>(() => initialChats(userId));
+  const [activeId, setActiveId] = useState(() => initialActiveId(userId));
   const [view, setView] = useState<'ask' | 'library'>('ask');
   const [draft, setDraft] = useState('');
   const [listening, setListening] = useState(false);
   const listeningRef = useRef(false);
+  const handledPendingQuestion = useRef<string | null>(null);
   useEffect(() => () => speechService.stopListening(), []);
   function toggleVoice() {
     if (listeningRef.current) {
@@ -191,20 +242,26 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
 
   useEffect(() => {
     let alive = true;
-    loadDocuments(user.id).then(saved => {
+    loadDocuments(userId).then(saved => {
       if (!alive) return;
       const initial = saved ?? sampleDocuments();
       setDocs(initial); setLoaded(true);
-      if (saved === undefined) void saveDocuments(initial, user.id).catch(() => setNotice('Could not save sources in browser storage.'));
+      if (saved === undefined) void saveDocuments(initial, userId).catch(() => setNotice('Could not save sources in browser storage.'));
     }).catch(() => { if (alive) { setDocs(sampleDocuments()); setLoaded(true); setNotice('Browser storage is unavailable. Changes may not persist.'); } });
-    fetch('/api/status', { headers: { Authorization: `Bearer ${session.access_token}` } })
-      .then(r => r.ok ? r.json() : null).then(s => { if (alive && s?.generated) { setModel(s.model); setProvider(s.provider === 'deepseek' ? 'DeepSeek' : 'OpenAI'); } }).catch(() => {});
+    if (session) {
+      fetch('/api/status', { headers: { Authorization: `Bearer ${session.access_token}` } })
+        .then(r => r.ok ? r.json() : null).then(s => {
+          if (alive && s?.generated) { setModel(s.model); setProvider(s.provider === 'deepseek' ? 'DeepSeek' : 'OpenAI'); }
+        }).catch(() => {});
+    } else {
+      setModel(null);
+    }
     return () => { alive = false; };
-  }, [user.id, session.access_token]);
+  }, [userId, session?.access_token]);
   useEffect(() => {
-    try { localStorage.setItem(`${CHAT_KEY}:${user.id}`, JSON.stringify(chats)); } catch { setNotice('Could not save conversation history.'); }
-  }, [chats]);
-  useEffect(() => { if (active) localStorage.setItem(`${ACTIVE_KEY}:${user.id}`, active.id); }, [active?.id, user.id]);
+    try { localStorage.setItem(`${CHAT_KEY}:${userId}`, JSON.stringify(chats)); } catch { setNotice('Could not save conversation history.'); }
+  }, [chats, userId]);
+  useEffect(() => { if (active) localStorage.setItem(`${ACTIVE_KEY}:${userId}`, active.id); }, [active?.id, userId]);
   useEffect(() => {
     if (active?.turns.length && view === 'ask') endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [active?.turns.length, busy, view]);
@@ -221,7 +278,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
 
   async function updateDocs(next: SourceDocument[]) {
     setDocs(next);
-    try { await saveDocuments(next, user.id); } catch { setNotice('Could not save sources in browser storage.'); }
+    try { await saveDocuments(next, userId); } catch { setNotice('Could not save sources in browser storage.'); }
   }
   async function upload(files: FileList | File[]) {
     if (uploading || !loaded) return;
@@ -251,8 +308,10 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
   async function ask(question: string) {
     if (listeningRef.current) { speechService.stopListening(); listeningRef.current = false; setListening(false); }
     const q = question.trim();
-    if (!q || busy || !active || !docs.length) return;
+    if (!q || busy) return;
     if (q.length > 4000) { setNotice('Questions must be 4,000 characters or fewer.'); return; }
+    if (!session) { onRequireLogin(q); return; }
+    if (!active || !docs.length) { setNotice('Upload a document before asking a question.'); return; }
     const chatId = active.id;
     const user: Turn = { id: id(), role: 'user', text: q };
     const userTurns = active.turns.filter(t => t.role === 'user');
@@ -281,6 +340,16 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
       setBusy(false);
     }
   }
+  useEffect(() => {
+    if (pendingQuestion === null) {
+      handledPendingQuestion.current = null;
+      return;
+    }
+    if (!session || !loaded || handledPendingQuestion.current === pendingQuestion) return;
+    handledPendingQuestion.current = pendingQuestion;
+    onPendingQuestionHandled();
+    void ask(pendingQuestion);
+  }, [pendingQuestion, session?.access_token, loaded]);
   function openSource(source: Citation | SourceDocument) { setSelectedSource(source); setModal('source'); }
   function removeSource(source: SourceDocument) {
     if (!confirm(`Remove “${source.name}” from your sources?`)) return;
@@ -344,12 +413,12 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
       </div>
       <div className="sidebar-footer">
         <span className="workspace-avatar"><Layers3 size={19}/></span>
-        <span className="workspace-name"><strong>{user.email || 'Signed in'}</strong><small>Private workspace</small></span>
+        <span className="workspace-name"><strong>{user?.email || 'Guest workspace'}</strong><small>{user ? 'Private workspace' : 'Sign in to chat'}</small></span>
         <button className="icon-button" onClick={() => setModal('settings')} aria-label="Workspace settings"><Settings2 size={19}/></button>
-        <button className="icon-button" onClick={async () => {
+        {onSignOut && <button className="icon-button" onClick={async () => {
           const error = await onSignOut();
           if (error) setNotice(`Could not sign out: ${error}`);
-        }} aria-label="Sign out" title="Sign out"><LogOut size={18}/></button>
+        }} aria-label="Sign out" title="Sign out"><LogOut size={18}/></button>}
       </div>
     </aside>
     <main className="main">
@@ -360,6 +429,7 @@ function Workspace({ session, onSignOut }: { session: Session; onSignOut: () => 
         </div>
         <div className="top-actions">
           <span className="status-pill"><i/> {model ? 'Model connected' : 'Local workspace'}</span>
+          {!session && <button className="login-button" onClick={onOpenLogin}><LogIn size={16}/> Log in</button>}
           <button className="icon-button top-settings" onClick={() => setDark(!dark)} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}>{dark ? <Sun size={19}/> : <Moon size={19}/>}</button>
           <button data-guide="settings" className="icon-button top-settings" onClick={() => setModal('settings')} aria-label="Workspace settings"><Settings2 size={19}/></button>
         </div>

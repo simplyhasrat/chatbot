@@ -15,9 +15,9 @@ Open http://127.0.0.1:3000. Three clearly labeled sample documents are included 
 
 ## Sign in with Supabase
 
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env` using the values from your Supabase project's API settings, then restart the app. Existing `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` entries are also supported. Sign in with email and password, or create an account; if email confirmation is enabled in Supabase, confirm the address before signing in. The browser only uses the project's public/publishable key—never put a Supabase secret or service-role key in a `VITE_` variable. The local model API verifies the signed-in user's access token with Supabase.
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env` using the values from your Supabase project's API settings, then restart the app. Existing `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` entries are also supported. The landing page and workspace are available without signing in; the top **Log in** button opens sign-in, and submitting a chat question prompts for login if needed. Sign in with email and password, or create an account; if email confirmation is enabled in Supabase, confirm the address before signing in. The browser only uses the project's public/publishable key—never put a Supabase secret or service-role key in a `VITE_` variable. The local model API verifies the signed-in user's access token with Supabase.
 
-Documents and chat history remain in browser storage, separated by signed-in user on that browser. Existing single-user browser data is moved into the first account that signs in. Data is not synced to Supabase or shared between devices.
+Documents can be uploaded before signing in and remain in this browser. Guest documents are moved into the first account that signs in to chat; signed-in users' chats and documents are kept separate by account. Data is not synced to Supabase or shared between devices.
 
 ## Git and terminal in VS Code
 
