@@ -1092,3 +1092,61 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
 @media (hover: hover) and (pointer: fine) {
   .landing .liquid-button:hover::before { opacity: .85; }
 }
+
+/* Zest walks to each workspace control and speaks beside it. */
+.sprout-float.guiding { z-index: 25; transition: left .65s cubic-bezier(.25,.7,.25,1), top .65s cubic-bezier(.25,.7,.25,1); }
+/* Zest’s dialogue is a single, clickable speech balloon. */
+.guide-bubble {
+  position: fixed; z-index: 26; color: #243427;
+  transition: left .65s cubic-bezier(.25,.7,.25,1), top .65s cubic-bezier(.25,.7,.25,1);
+  outline: none;
+}
+.guide-speech {
+  --bubble-fill: #fffdf3; --bubble-line: #769569;
+  position: relative; background: var(--bubble-fill);
+  border: 2px solid var(--bubble-line); border-radius: 30px;
+  box-shadow: 0 4px 12px #233b291f;
+}
+.guide-speech::before, .guide-speech::after {
+  content: ''; position: absolute; pointer-events: none;
+}
+.bubble-right .guide-speech::before, .bubble-right .guide-speech::after {
+  top: var(--tail-y, 32px); transform: translateY(-50%);
+  width: 23px; height: 28px; clip-path: polygon(100% 0, 0 62%, 100% 100%);
+}
+.bubble-right .guide-speech::before { left: -22px; background: var(--bubble-line); }
+.bubble-right .guide-speech::after { left: -18px; background: var(--bubble-fill); }
+.bubble-left .guide-speech::before, .bubble-left .guide-speech::after {
+  top: var(--tail-y, 32px); transform: translateY(-50%);
+  width: 23px; height: 28px; clip-path: polygon(0 0, 100% 62%, 0 100%);
+}
+.bubble-left .guide-speech::before { right: -22px; background: var(--bubble-line); }
+.bubble-left .guide-speech::after { right: -18px; background: var(--bubble-fill); }
+.bubble-vertical .guide-speech::before, .bubble-vertical .guide-speech::after {
+  left: 48%; width: 28px; height: 22px; clip-path: polygon(0 100%, 62% 0, 100% 100%);
+}
+.bubble-vertical .guide-speech::before { top: -21px; background: var(--bubble-line); }
+.bubble-vertical .guide-speech::after { top: -17px; background: var(--bubble-fill); }
+.bubble-above .guide-speech::before, .bubble-above .guide-speech::after {
+  left: 48%; width: 28px; height: 22px; clip-path: polygon(0 0, 62% 100%, 100% 0);
+}
+.bubble-above .guide-speech::before { bottom: -21px; background: var(--bubble-line); }
+.bubble-above .guide-speech::after { bottom: -17px; background: var(--bubble-fill); }
+.speech-continue {
+  display: block; width: 100%; padding: 18px 29px 19px 21px;
+  text-align: left; color: inherit; border-radius: inherit;
+}
+.speech-continue strong { display: block; font-size: 18px; margin-bottom: 5px; }
+.speech-continue span { display: block; font-size: 15px; line-height: 1.5; font-weight: 500; color: #405443; }
+.speech-continue:focus-visible { outline: 3px solid #769569; outline-offset: -5px; }
+.speech-close {
+  position: absolute; z-index: 1; top: 10px; right: 10px; display: grid; place-items: center;
+  width: 25px; height: 25px; border-radius: 50%; color: #59705a;
+}
+.speech-close:hover { background: #e5efdc; }
+.dark .guide-bubble { color: #e7efe7; }
+.dark .guide-speech { --bubble-fill: #213327; --bubble-line: #8eaa80; }
+.dark .speech-continue span { color: #c4d6c3; }
+@media (prefers-reduced-motion: reduce) {
+  .sprout-float.guiding, .guide-bubble { transition: none; }
+}

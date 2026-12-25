@@ -8,8 +8,9 @@ const clamp = (p: Point, size: number): Point => ({
   y: Math.max(0, Math.min(window.innerHeight - size - 24, p.y))
 });
 
-export function Sprout({ onMic, listening, busy, onGuide }: {
+export function Sprout({ onMic, listening, busy, onGuide, guiding = false, guideTarget = null, onGuidePosition }: {
   onMic: () => void; listening: boolean; busy: boolean; onGuide: () => void;
+  guiding?: boolean; guideTarget?: HTMLElement | null; onGuidePosition?: (point: Point) => void;
 }) {
   const [point, setPoint] = useState<Point | null>(null);
   const [menu, setMenu] = useState(false);
@@ -57,7 +58,7 @@ export function Sprout({ onMic, listening, busy, onGuide }: {
     };
   }, []);
   useEffect(() => {
-    if (moving || listening || held || landed || happy) { setSitting(false); return; }
+    if (guiding || moving || listening || held || landed || happy) { setSitting(false); return; }
     lastActivity.current = performance.now();
     let timer: ReturnType<typeof setTimeout>;
     const checkIdle = () => {
@@ -67,7 +68,7 @@ export function Sprout({ onMic, listening, busy, onGuide }: {
     };
     timer = setTimeout(checkIdle, 30000);
     return () => clearTimeout(timer);
-  }, [moving, listening, held, landed, happy]);
+  }, [guiding, moving, listening, held, landed, happy]);
   const pointRef = useRef<Point | null>(null);
   useEffect(() => { pointRef.current = point; }, [point]);
   const drag = useRef<{ start: Point; origin: Point; target: Point; moved: boolean; last: Point; time: number; velocity: Point } | null>(null);
@@ -141,7 +142,7 @@ export function Sprout({ onMic, listening, busy, onGuide }: {
     return () => clearTimeout(timer);
   }, [moving]);
   useEffect(() => {
-    if (!roam || menu || listening || !sitting) return;
+    if (!roam || menu || listening || !sitting || guiding) return;
     let timer: ReturnType<typeof setTimeout>;
     const schedule = () => {
       timer = setTimeout(() => {
@@ -163,21 +164,58 @@ export function Sprout({ onMic, listening, busy, onGuide }: {
     };
     schedule();
     return () => clearTimeout(timer);
-  }, [roam, menu, listening, sitting]);
+  }, [roam, menu, listening, sitting, guiding]);
   useEffect(() => {
     if (!happy) return;
     const timer = setTimeout(() => setHappy(false), 900);
     return () => clearTimeout(timer);
   }, [happy]);
+  useEffect(() => {
+    if (!guiding) return;
+    setMenu(false);
+    setSitting(false);
+    setMoving(true);
+    const placeGuide = () => {
+      const rect = guideTarget?.getBoundingClientRect();
+      const size = 120;
+      let next: Point;
+      if (rect && rect.width && rect.height) {
+        const right = rect.right + 8;
+        const left = rect.left - size - 8;
+        const x = right + size <= window.innerWidth ? right : left >= 0 ? left : rect.left + (rect.width - size) / 2;
+        const y = right + size <= window.innerWidth || left >= 0
+          ? rect.top + (rect.height - size) / 2 : rect.top - size - 8;
+        next = clamp({ x, y }, size);
+      } else {
+        const hero = document.querySelector('.hero-art')?.getBoundingClientRect();
+        next = clamp(hero ? { x: hero.left + (hero.width - size) / 2, y: hero.top + (hero.height - size) / 2 }
+          : { x: window.innerWidth - size - 20, y: 90 }, size);
+      }
+      pointRef.current = next;
+      setPoint(next);
+    };
+    placeGuide();
+    const timer = setTimeout(() => setMoving(false), 750);
+    window.addEventListener('resize', placeGuide);
+    window.addEventListener('scroll', placeGuide, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', placeGuide);
+      window.removeEventListener('scroll', placeGuide, true);
+    };
+  }, [guiding, guideTarget]);
+  useEffect(() => {
+    if (guiding && point) onGuidePosition?.(point);
+  }, [guiding, point, onGuidePosition]);
   if (!point) return null;
-  return <div className={`sprout-float ${moving ? 'walking' : ''} ${sitting ? 'sitting' : ''} ${facingLeft ? 'facing-left' : ''}`} style={{ left: point.x, top: point.y }}
+  return <div className={`sprout-float ${guiding ? 'guiding' : ''} ${moving ? 'walking' : ''} ${sitting && !guiding ? 'sitting' : ''} ${facingLeft ? 'facing-left' : ''}`} style={{ left: point.x, top: point.y }}
     onTransitionEnd={e => {
-      if (e.target === e.currentTarget && moving) { setMoving(false); setSitting(true); }
+      if (e.target === e.currentTarget && moving) { setMoving(false); setSitting(!guiding); }
     }}>
     <button ref={gripRef} className={`sprout-grip ${held ? 'held' : ''} ${landed ? 'landed' : ''} ${released ? 'released' : ''} ${happy ? 'happy' : ''} ${listening ? 'listening' : ''}`}
       aria-label="Zest companion. Drag to move or activate for controls."
       onPointerDown={e => {
-        if (e.button !== 0 || drag.current) return;
+        if (guiding || e.button !== 0 || drag.current) return;
         stopPhysics();
         const rect = (e.currentTarget.parentElement || e.currentTarget).getBoundingClientRect();
         const origin = clamp({ x: rect.left, y: rect.top }, size);
@@ -229,12 +267,12 @@ export function Sprout({ onMic, listening, busy, onGuide }: {
       onLostPointerCapture={() => {
         if (drag.current) { drag.current = null; stopPhysics(); setHeld(false); setReleased(false); }
       }}
-      onClick={e => { if (e.detail === 0) { setMenu(v => !v); setHappy(true); say('Hi! What can I help you with?'); } }}
+      onClick={e => { if (!guiding && e.detail === 0) { setMenu(v => !v); setHappy(true); say('Hi! What can I help you with?'); } }}
       onKeyDown={e => {
         const delta: Record<string, Point> = { ArrowLeft: { x: -20, y: 0 }, ArrowRight: { x: 20, y: 0 }, ArrowUp: { x: 0, y: -20 }, ArrowDown: { x: 0, y: 20 } };
         if (delta[e.key]) { e.preventDefault(); setMoving(false); setPoint(clamp({ x: point.x + delta[e.key].x, y: point.y + delta[e.key].y }, size)); }
       }}><LeafPet/></button>
-    {speech && !menu && <div className={`zest-speech ${point.y < 85 ? 'below' : ''}`}
+    {speech && !menu && !guiding && <div className={`zest-speech ${point.y < 85 ? 'below' : ''}`}
       style={{ left: Math.max(90 - point.x, Math.min(size / 2, window.innerWidth - point.x - 90)) }}
       role="status">{speech}</div>}
     {menu && <div className="sprout-menu" style={{

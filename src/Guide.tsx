@@ -1,47 +1,57 @@
-import { useEffect, useRef } from 'react';
-import { ArrowLeft, ArrowRight, X } from 'lucide-react';
-import { LeafPet } from './Artwork';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 
 export const guideSteps = [
-  { title: 'Hi, I’m Zest!', text: 'I’m your guide to Sage. I can help you find your way around. Drag me around or click me to see my controls.', target: '' },
-  { title: 'Your workspace', text: 'Use Ask documents to chat, or open Document library to browse your sources. On a small screen, these live in the menu at the top left.', target: 'navigation', side: true },
-  { title: 'Add your documents', text: 'Upload PDF, DOCX, TXT, or Markdown files here. You can also drag files onto the upload area. Your sources appear below it.', target: 'upload', side: true, action: 'Upload a file' },
-  { title: 'Explore your library', text: 'The library lets you search, open, and remove documents. Select a source to see its extracted passages.', target: 'library', side: true, action: 'Open library' },
-  { title: 'Ask a question', text: 'Type a question here and press Enter or the send arrow. Add source lets you upload from the chat too. Shift + Enter adds a line.', target: 'composer', action: 'Try a question' },
-  { title: 'Ask with your voice', text: 'Use the microphone to dictate a question. Your browser may ask for microphone permission. Review the text before sending.', target: 'voice', action: 'Try voice input' },
-  { title: 'Check the sources', text: 'Answers include numbered references. Select one to see the passage behind it. Try a suggested question to see this in action.', target: 'suggestions', action: 'Try a sample question' },
-  { title: 'Return to a conversation', text: 'Recent chats appear in the sidebar. Select a chat to reopen it or use the plus button to start a new one. Your history stays in this browser.', target: 'history', side: true, action: 'Start a new chat' },
-  { title: 'Workspace settings', text: 'Settings show your answer engine and storage details. The moon or sun switches the theme. You can replay this guide from settings anytime.', target: 'settings', action: 'Open settings' },
-  { title: 'You’re ready!', text: 'Click me for voice and roaming controls, or pick me up and move me around. I’ll be here when you need a hand.' }
+  { title: 'Hi, I’m Zest!', text: 'Welcome to Sage! I’ll show you around your workspace. Tap my bubble whenever you’re ready to keep going.', target: '' },
+  { title: 'Your workspace', text: 'Here’s where we’ll work. You can ask me about your documents or open the library to see your sources.', target: 'navigation', side: true },
+  { title: 'Add your documents', text: 'Start by dropping a PDF, DOCX, TXT, or Markdown file here. You can also click to choose a file.', target: 'upload', side: true },
+  { title: 'Explore your library', text: 'Once your files are in, open the library to search them, inspect their passages, or remove a source.', target: 'library', side: true },
+  { title: 'Ask a question', text: 'Type your question here and hit Enter. I’ll look through your sources and bring back the relevant passages.', target: 'composer' },
+  { title: 'Ask with your voice', text: 'Prefer to speak? Tap the microphone and I’ll put your words in the question box. You can review them before sending.', target: 'voice' },
+  { title: 'Check the sources', text: 'See the numbered references in an answer? Open one to read the passage it came from.', target: 'suggestions' },
+  { title: 'Return to a conversation', text: 'Your recent chats live here. Pick one up again or use the plus button to start a fresh conversation.', target: 'history', side: true },
+  { title: 'Workspace settings', text: 'You can check your answer engine here. If you ever want another look around, you can replay our tour from settings.', target: 'settings' },
+  { title: 'You’re ready!', text: 'That’s the whole workspace! Click me anytime for my controls, or drag me around. I’ll be here if you need me.' }
 ];
 
-export function Guide({ step, onStep, onClose, onAction }: {
-  step: number; onStep: (step: number) => void; onClose: () => void; onAction: () => void;
+export function Guide({ step, petPoint, onStep, onClose }: {
+  petPoint: { x: number; y: number } | null; step: number; onStep: (step: number) => void; onClose: () => void;
 }) {
   const current = guideSteps[step];
   const panel = useRef<HTMLElement>(null);
+  const [bubbleHeight, setBubbleHeight] = useState(260);
   useEffect(() => { panel.current?.focus({ preventScroll: true }); }, [step]);
-  return <section className={`zest-guide ${[4, 5, 6].includes(step) ? 'guide-near-top' : ''}`} role="dialog" aria-label="Sage welcome guide" tabIndex={-1} ref={panel}>
-    <div className="guide-top">
-      <span className="guide-avatar"><LeafPet/></span>
-      <span className="guide-kicker">Zest’s workspace tour</span>
-      <button className="icon-button" onClick={onClose} aria-label="Skip guide"><X size={18}/></button>
-    </div>
-    <h2>{current.title}</h2>
-    <p>{current.text}</p>
-    {current.action && <button className="guide-action" onClick={onAction}>{current.action} <ArrowRight size={15}/></button>}
-    <div className="guide-progress" aria-label={`Step ${step + 1} of ${guideSteps.length}`}>
-      {guideSteps.map((s, i) => <span key={s.title} className={i <= step ? 'complete' : ''}/>)}
-    </div>
-    <div className="guide-footer">
-      <button className="guide-skip" onClick={onClose}>Skip tour</button>
-      <span>{step + 1} / {guideSteps.length}</span>
-      <div>
-        {step > 0 && <button className="guide-back" onClick={() => onStep(step - 1)} aria-label="Previous step"><ArrowLeft size={17}/></button>}
-        <button className="guide-next" onClick={() => step === guideSteps.length - 1 ? onClose() : onStep(step + 1)}>
-          {step === guideSteps.length - 1 ? 'Done' : step === 0 ? 'Start tour' : 'Next'} <ArrowRight size={16}/>
-        </button>
-      </div>
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setBubbleHeight(el.offsetHeight));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const width = Math.min(330, window.innerWidth - 24);
+  const point = petPoint ?? { x: window.innerWidth - 140, y: 90 };
+  const right = point.x + 120 + 10;
+  const left = point.x - width - 10;
+  const side = right + width <= window.innerWidth - 12 ? 'right' : left >= 12 ? 'left' : 'vertical';
+  const x = side === 'right' ? right : side === 'left' ? left
+    : Math.max(12, Math.min(window.innerWidth - width - 12, point.x + 60 - width / 2));
+  const y = side === 'vertical'
+    ? (point.y + 120 + 10 + bubbleHeight <= window.innerHeight - 12 ? point.y + 130 : point.y - bubbleHeight - 10)
+    : point.y + 60 - bubbleHeight / 2;
+  const top = Math.max(12, Math.min(window.innerHeight - bubbleHeight - 12, y));
+  const bubbleSide = side === 'vertical' && top < point.y ? 'above' : side;
+  return <section className={`guide-bubble bubble-${bubbleSide}`} role="dialog" aria-label="Zest’s workspace tour"
+    tabIndex={-1} ref={panel} onKeyDown={event => {
+      if (event.key === 'Escape') onClose();
+      if (event.key === 'ArrowLeft' && step > 0) { event.preventDefault(); onStep(step - 1); }
+    }} style={{ left: x, top, width, '--tail-y': `${Math.max(20, Math.min(bubbleHeight - 65, point.y + 60 - top))}px` } as React.CSSProperties}>
+    <div className="guide-speech">
+      <button className="speech-close" onClick={onClose} aria-label="End tour"><X size={16}/></button>
+      <button className="speech-continue" aria-label={step === guideSteps.length - 1 ? 'Finish Zest’s tour' : 'Continue Zest’s tour'}
+        onClick={() => step === guideSteps.length - 1 ? onClose() : onStep(step + 1)}>
+        <strong>{current.title}</strong>
+        <span>{current.text}</span>
+      </button>
     </div>
   </section>;
 }

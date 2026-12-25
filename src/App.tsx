@@ -82,9 +82,11 @@ function Workspace() {
   const [dragging, setDragging] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [guideStep, setGuideStep] = useState<number | null>(() => {
+    if (new URLSearchParams(window.location.search).get('tour') === '1') return 0;
     try { return localStorage.getItem('sage-zest-guide-v1') ? null : 0; } catch { return 0; }
   });
   const [guideTarget, setGuideTarget] = useState<HTMLElement | null>(null);
+  const [guidePetPoint, setGuidePetPoint] = useState<{ x: number; y: number } | null>(null);
   const guideOpenedSidebar = useRef(false);
   function closeGuide() {
     setGuideStep(null);
@@ -242,7 +244,8 @@ function Workspace() {
   const visibleDocs = docs.filter(d => d.name.toLowerCase().includes(query.toLowerCase()));
 
   return <div className="app-shell">
-    <Sprout onMic={toggleVoice} listening={listening} busy={busy} onGuide={() => goToGuideStep(0)}/>
+    <Sprout onMic={toggleVoice} listening={listening} busy={busy} onGuide={() => goToGuideStep(0)}
+      guiding={guideStep !== null && !modal} guideTarget={guideTarget} onGuidePosition={setGuidePetPoint}/>
     <input ref={inputRef} type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown" className="visually-hidden"
       onChange={e => { if (e.target.files) void upload(e.target.files); }} />
     {sidebarOpen && <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)}/>}
@@ -387,16 +390,7 @@ function Workspace() {
         {!visibleDocs.length && <p className="side-empty">No documents found.</p>}</div>
       </div></div>}
     </main>
-    {guideStep !== null && !modal && <Guide step={guideStep} onStep={goToGuideStep} onClose={closeGuide} onAction={() => {
-      const target = guideSteps[guideStep].target;
-      if (target === 'upload') inputRef.current?.click();
-      else if (target === 'library') { closeGuide(); navigate('library'); }
-      else if (target === 'composer') { closeGuide(); textRef.current?.focus(); }
-      else if (target === 'voice') { closeGuide(); toggleVoice(); }
-      else if (target === 'suggestions') { closeGuide(); if (docs.length) void ask(sampleOnly ? suggestions[0].title : `Summarize ${docs[0].name}`); }
-      else if (target === 'history') { closeGuide(); startChat(); }
-      else if (target === 'settings') { closeGuide(); setModal('settings'); }
-    }}/>}
+    {guideStep !== null && !modal && <Guide step={guideStep} petPoint={guidePetPoint} onStep={goToGuideStep} onClose={closeGuide}/>}
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification"><X size={16}/></button></div>}
     {modal && <div className="modal-backdrop" onMouseDown={() => setModal(null)}>
       <section className="modal" role="dialog" aria-modal="true" aria-label={modal === 'settings' ? 'Workspace settings' : 'Source details'} onMouseDown={e => e.stopPropagation()}>
