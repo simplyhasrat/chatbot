@@ -1208,3 +1208,30 @@ h1, h2, strong { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystem
 @media (prefers-reduced-motion: reduce) {
   .sprout-float.guiding, .guide-bubble { transition: none; }
 }
+
+/* Keep the brand at the left, navigation centered and actions at the right. */
+.landing-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.landing-header .landing-header-actions {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+@media (min-width: 761px) {
+  .landing-header nav {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: clamp(10px, 2vw, 32px);
+    white-space: nowrap;
+  }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  .landing-header nav { gap: 10px; }
+  .landing-header .landing-nav-link { font-size: 13px; }
+  .landing-header .landing-header-actions { gap: 5px; }
+}
