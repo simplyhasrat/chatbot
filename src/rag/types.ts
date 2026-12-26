@@ -2,6 +2,12 @@ export interface Passage {
   id: string;
   text: string;
   location: string;
+  page?: number;
+  start?: number;
+  end?: number;
+  speaker?: string;
+  section?: string;
+  embedding?: number[];
 }
 export interface SourceDocument {
   id: string;
@@ -11,6 +17,7 @@ export interface SourceDocument {
   addedAt: number;
   passages: Passage[];
   sample?: boolean;
+  unreadable?: string[];
 }
 export interface Citation {
   documentId: string;

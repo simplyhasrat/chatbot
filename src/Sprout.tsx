@@ -8,8 +8,8 @@ const clamp = (p: Point, size: number): Point => ({
   y: Math.max(0, Math.min(window.innerHeight - size - 24, p.y))
 });
 
-export function Sprout({ onMic, listening, busy, onGuide, guiding = false, guideTarget = null, onGuidePosition }: {
-  onMic: () => void; listening: boolean; busy: boolean; onGuide: () => void;
+export function Sprout({ onMic, listening, busy, processing = false, onGuide, guiding = false, guideTarget = null, onGuidePosition }: {
+  onMic: () => void; listening: boolean; busy: boolean; processing?: boolean; onGuide: () => void;
   guiding?: boolean; guideTarget?: HTMLElement | null; onGuidePosition?: (point: Point) => void;
 }) {
   const [point, setPoint] = useState<Point | null>(null);
@@ -33,7 +33,8 @@ export function Sprout({ onMic, listening, busy, onGuide, guiding = false, guide
   useEffect(() => {
     if (listening) say('I’m listening!');
     else if (busy) say('Let me look through your sources.');
-  }, [listening, busy]);
+    else if (processing) say('I’m getting your sources ready.');
+  }, [listening, busy, processing]);
 
   useEffect(() => {
     if (!landed) return;
@@ -127,6 +128,15 @@ export function Sprout({ onMic, listening, busy, onGuide, guiding = false, guide
   useEffect(() => () => { if (frame.current !== null) cancelAnimationFrame(frame.current); }, []);
   const size = 120;
   useLayoutEffect(() => {
+    const dock = Array.from(document.querySelectorAll<HTMLElement>('[data-zest-dock]'))
+      .find(el => el.getBoundingClientRect().width > 0);
+    const dockRect = dock?.getBoundingClientRect();
+    if (dockRect) {
+      const next = clamp({ x: dockRect.right - size - 8, y: dockRect.top + (dockRect.height - size) / 2 }, size);
+      pointRef.current = next;
+      setPoint(next);
+      return;
+    }
     const anchor = document.querySelector('.hero-art')?.getBoundingClientRect();
     setPoint(clamp(anchor ? { x: anchor.left + (anchor.width - size) / 2, y: anchor.top + (anchor.height - size) / 2 - 7 }
       : { x: window.innerWidth - size - 24, y: 90 }, size));

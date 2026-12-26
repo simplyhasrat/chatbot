@@ -14,35 +14,105 @@ function splitText(text: string, location: string): Passage[] {
   return chunks;
 }
 
-export async function readDocument(file: File): Promise<SourceDocument> {
+export type ProcessingStage = 'Extracting' | 'Transcribing' | 'Indexing';
+export interface ProcessingOptions {
+  signal?: AbortSignal;
+  language?: 'eng' | 'hin' | 'pan' | 'eng+hin+pan';
+  id?: string;
+  onProgress?: (stage: ProcessingStage, completed: number, total: number) => void;
+}
+function checkCancelled(signal?: AbortSignal) {
+  if (signal?.aborted) throw new DOMException('Processing cancelled', 'AbortError');
+}
+
+export async function readDocument(file: File, options: ProcessingOptions = {}): Promise<SourceDocument> {
   const format = file.name.split('.').pop()?.toLowerCase() || '';
   if (!['pdf', 'docx', 'txt', 'md', 'markdown'].includes(format)) throw new Error('Choose a PDF, DOCX, TXT, or Markdown file.');
   if (file.size > 20 * 1024 * 1024) throw new Error('Files must be 20 MB or smaller.');
   let passages: Passage[] = [];
+  const unreadable: string[] = [];
+  options.onProgress?.('Extracting', 0, 1);
+  checkCancelled(options.signal);
   if (format === 'pdf') {
     const pdfjs = await import('pdfjs-dist');
     const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
     const loadingTask = pdfjs.getDocument({ data: await file.arrayBuffer() });
     const pdf = await loadingTask.promise;
+    let ocr: Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>> | undefined;
+    const abort = () => { if (ocr) void ocr.terminate(); void loadingTask.destroy(); };
+    options.signal?.addEventListener('abort', abort, { once: true });
     try {
       for (let page = 1; page <= pdf.numPages; page++) {
-        const content = await (await pdf.getPage(page)).getTextContent();
-        const text = content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('');
-        passages.push(...splitText(text, `Page ${page}`));
+        checkCancelled(options.signal);
+        options.onProgress?.('Extracting', page - 1, pdf.numPages);
+        const pdfPage = await pdf.getPage(page);
+        const content = await pdfPage.getTextContent();
+        let text = content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('');
+        if (text.trim().length < 24 && typeof document !== 'undefined') {
+          try {
+            if (!ocr) {
+              const { createWorker } = await import('tesseract.js');
+              ocr = await createWorker(options.language || 'eng');
+            }
+            checkCancelled(options.signal);
+            const viewport = pdfPage.getViewport({ scale: 2 });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+            const context = canvas.getContext('2d');
+            if (!context) throw new Error('Canvas unavailable');
+            await pdfPage.render({ canvas, canvasContext: context, viewport }).promise;
+            const recognized = (await ocr.recognize(canvas)).data.text;
+            if (recognized.trim().length > text.trim().length) text = recognized;
+            canvas.width = 0; canvas.height = 0;
+          } catch {
+            checkCancelled(options.signal);
+            unreadable.push('Page ' + page);
+          }
+        }
+        if (!text.trim() && !unreadable.includes('Page ' + page)) unreadable.push('Page ' + page);
+        passages.push(...splitText(text, 'Page ' + page).map(p => ({ ...p, page })));
       }
-    } finally { await loadingTask.destroy(); }
+    } finally {
+      options.signal?.removeEventListener('abort', abort);
+      if (ocr) await ocr.terminate().catch(() => {});
+      await loadingTask.destroy().catch(() => {});
+    }
   } else if (format === 'docx') {
     const mammoth = await import('mammoth');
     const arrayBuffer = await file.arrayBuffer();
-    const input = { arrayBuffer, buffer: new Uint8Array(arrayBuffer) };
-    const result = await mammoth.extractRawText(input);
-    passages = splitText(result.value, 'Document text');
+    const input = typeof Buffer !== 'undefined' ? { buffer: Buffer.from(arrayBuffer) } : { arrayBuffer };
+    if (typeof DOMParser !== 'undefined') {
+      const result = await mammoth.convertToHtml(input);
+      const parsed = new DOMParser().parseFromString(result.value, 'text/html');
+      let section = 'Document text', paragraph = 0;
+      for (const element of Array.from(parsed.body.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li'))) {
+        const text = element.textContent?.trim() || '';
+        if (!text) continue;
+        if (/^H[1-6]$/.test(element.tagName)) section = text;
+        paragraph++;
+        passages.push(...splitText(text, section + ' · Paragraph ' + paragraph).map(p => ({ ...p, section })));
+      }
+    } else {
+      const result = await mammoth.extractRawText(input);
+      passages = splitText(result.value, 'Document text');
+    }
   } else {
-    passages = splitText(await file.text(), 'Document text');
+    const text = await file.text();
+    if (format === 'md' || format === 'markdown') {
+      const sections = text.split(/(?=^#{1,6}\s)/m).filter(s => s.trim());
+      passages = sections.flatMap((section, index) => {
+        const heading = section.match(/^#{1,6}\s+(.+)/)?.[1]?.trim() || 'Section ' + (index + 1);
+        return splitText(section, heading).map(p => ({ ...p, section: heading }));
+      });
+    } else passages = splitText(text, 'Document text');
   }
-  if (!passages.length) throw new Error('No readable text found. Scanned PDFs need OCR before upload.');
-  return { id: uid(), name: file.name, format, size: file.size, addedAt: Date.now(), passages };
+  checkCancelled(options.signal);
+  options.onProgress?.('Indexing', 0, 1);
+  if (!passages.length) throw new Error('No readable text found. Check the file and OCR language.');
+  options.onProgress?.('Indexing', 1, 1);
+  return { id: options.id || uid(), name: file.name, format, size: file.size, addedAt: Date.now(), passages, unreadable };
 }
 
 const examples = [

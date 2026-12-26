@@ -6,15 +6,19 @@ import {
   Lightbulb, PanelsTopLeft, PanelLeftClose, Mic, Square, LogOut, LogIn
 } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
-import { BrandMark, HeroArt, LeafPet } from './Artwork';
+import { BrandMark, LeafPet } from './Artwork';
 import { AuthScreen } from './AuthScreen';
 import { Sprout } from './Sprout';
 import { Guide, guideSteps } from './Guide';
-import { InkBackdrop } from './InkBackdrop';
+import { SourceViewer } from './SourceViewer';
+import { useSourceJobs, deleteSourceJob } from './rag/jobs';
+import type { ProcessingOptions } from './rag/documents';
+import { embedDocument, retrieveHybrid } from './rag/semantic';
+import { streamAnswer } from './rag/stream';
 import { Landing, SageWordmark } from './Landing';
 import { NotFound } from './NotFound';
 import { speechService } from './utils/speech';
-import { loadDocuments, readDocument, sampleDocuments, saveDocuments } from './rag/documents';
+import { loadDocuments, sampleDocuments, saveDocuments } from './rag/documents';
 import { extractAnswer, retrieve } from './rag/retrieve';
 import type { Chat, Citation, SourceDocument, Turn } from './rag/types';
 import { supabase } from './utils/supabase';
@@ -54,6 +58,22 @@ const suggestions = [
   { icon: ShieldCheck, color: 'peach', title: 'What roles and permissions are available?', label: 'Security & access' },
   { icon: Lightbulb, color: 'mint', title: 'How do I invite teammates to a workspace?', label: 'Team collaboration' },
 ];
+
+function JobList({ jobs, onCancel, onRetry, onRemove }: {
+  jobs: import('./rag/jobs').SourceJob[];
+  onCancel: (job: import('./rag/jobs').SourceJob) => void;
+  onRetry: (job: import('./rag/jobs').SourceJob) => void;
+  onRemove: (id: string) => void;
+}) {
+  if (!jobs.length) return null;
+  return <div className="job-list" aria-live="polite">{jobs.map(job => <div className="job-row" key={job.id}>
+    <strong>{job.file.name}</strong><span>{job.status}{job.total > 1 ? ' · ' + job.completed + '/' + job.total : ''}</span>
+    {job.error && <p>{job.error}</p>}
+    <div>{['Failed', 'Cancelled'].includes(job.status)
+      ? <><button onClick={() => onRetry(job)}>Retry</button><button onClick={() => onRemove(job.id)}>Remove</button></>
+      : <button onClick={() => onCancel(job)}>Cancel</button>}</div>
+  </div>)}</div>;
+}
 
 function FileIcon({ format }: { format: string }) {
   const kind = format === 'pdf' ? 'pdf' : format === 'docx' ? 'word' : 'text';
@@ -182,7 +202,7 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
     });
   }
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [ocrLanguage, setOcrLanguage] = useState<NonNullable<ProcessingOptions['language']>>('eng');
   const [dragging, setDragging] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [guideStep, setGuideStep] = useState<number | null>(() => {
@@ -225,12 +245,24 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
 
   const [modal, setModal] = useState<'settings' | 'source' | null>(null);
   const [selectedSource, setSelectedSource] = useState<Citation | SourceDocument | null>(null);
+  const [deskTab, setDeskTab] = useState<'sources' | 'conversation' | 'evidence'>('conversation');
+  const [viewerOpen, setViewerOpen] = useState(true);
+  const initializedViewer = useRef(false);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (loaded && !initializedViewer.current) {
+      initializedViewer.current = true;
+      if (docs[0]) setSelectedSource(docs[0]);
+    }
+  }, [loaded, docs]);
   const [dark, setDark] = useState(() => localStorage.getItem('sage-chat-theme') === 'dark');
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
     localStorage.setItem('sage-chat-theme', dark ? 'dark' : 'light');
   }, [dark]);
   const [model, setModel] = useState<string | null>(null);
+  const [embeddings, setEmbeddings] = useState(false);
+  const [streamingText, setStreamingText] = useState('');
   const [provider, setProvider] = useState('OpenAI');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
@@ -249,11 +281,14 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
       if (saved === undefined) void saveDocuments(initial, userId).catch(() => setNotice('Could not save sources in browser storage.'));
     }).catch(() => { if (alive) { setDocs(sampleDocuments()); setLoaded(true); setNotice('Browser storage is unavailable. Changes may not persist.'); } });
     if (session) {
+      fetch('/api/capabilities', { headers: { Authorization: `Bearer ${session.access_token}` } })
+        .then(r => r.ok ? r.json() : null).then(s => { if (alive) setEmbeddings(Boolean(s?.embeddings)); }).catch(() => {});
       fetch('/api/status', { headers: { Authorization: `Bearer ${session.access_token}` } })
         .then(r => r.ok ? r.json() : null).then(s => {
           if (alive && s?.generated) { setModel(s.model); setProvider(s.provider === 'deepseek' ? 'DeepSeek' : 'OpenAI'); }
         }).catch(() => {});
     } else {
+      setEmbeddings(false);
       setModel(null);
     }
     return () => { alive = false; };
@@ -280,18 +315,20 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
     setDocs(next);
     try { await saveDocuments(next, userId); } catch { setNotice('Could not save sources in browser storage.'); }
   }
+  const docsRef = useRef(docs);
+  docsRef.current = docs;
+  const sourceJobs = useSourceJobs(userId, loaded, async doc => {
+    const next = [doc, ...docsRef.current.filter(d => d.id !== doc.id)];
+    docsRef.current = next;
+    await updateDocs(next);
+    setNotice(doc.name + ' is ready.');
+  }, setNotice, session?.access_token, embeddings);
+  const pendingJobs = sourceJobs.jobs.filter(job => job.status !== 'Ready');
+  const uploading = pendingJobs.some(job => !['Failed', 'Cancelled'].includes(job.status));
   async function upload(files: FileList | File[]) {
-    if (uploading || !loaded) return;
-    setUploading(true); setDragging(false);
-    const added: SourceDocument[] = [];
-    const errors: string[] = [];
-    for (const file of Array.from(files)) {
-      try { added.push(await readDocument(file)); }
-      catch (e) { errors.push(`${file.name}: ${e instanceof Error ? e.message : 'Could not read file.'}`); }
-    }
-    if (added.length) await updateDocs([...added, ...docs]);
-    setNotice([added.length ? `${added.length} document${added.length === 1 ? '' : 's'} added to your sources.` : '', ...errors].filter(Boolean).join(' '));
-    setUploading(false);
+    if (!loaded) return;
+    await sourceJobs.enqueue(Array.from(files), ocrLanguage);
+    setDragging(false);
     if (inputRef.current) inputRef.current.value = '';
   }
   function drop(e: DragEvent) {
@@ -302,7 +339,7 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
     if (busy) return;
     const chat = active?.turns.length === 0 ? active : newChat();
     if (chat !== active) setChats(prev => [chat, ...prev]);
-    setActiveId(chat.id); setView('ask'); setDraft(''); setSidebarOpen(false);
+    setActiveId(chat.id); setView('ask'); setDeskTab('conversation'); setDraft(''); setSidebarOpen(false);
     setTimeout(() => textRef.current?.focus(), 0);
   }
   async function ask(question: string) {
@@ -316,29 +353,46 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
     const user: Turn = { id: id(), role: 'user', text: q };
     const userTurns = active.turns.filter(t => t.role === 'user');
     const previous = userTurns[userTurns.length - 1]?.text;
-    const citations = retrieve(q, docs, previous);
+    let citations = retrieve(q, docs, previous);
     setChats(prev => prev.map(c => c.id === chatId ? {
       ...c, title: c.turns.length ? c.title : q.slice(0, 42) + (q.length > 42 ? '…' : ''),
       updatedAt: Date.now(), turns: [...c.turns, user]
     } : c));
-    setDraft(''); setBusy(true); setView('ask');
+    setDraft(''); setBusy(true); setView('ask'); setDeskTab('conversation');
+    if (embeddings) {
+      try { citations = await retrieveHybrid(q, docs, session.access_token, previous); }
+      catch { setNotice('Semantic search is unavailable. Using keyword results.'); }
+    }
     let answer = extractAnswer(q, citations);
     let mode: Turn['mode'] = 'extractive';
     try {
       if (model && citations.length) {
-        const response = await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-          body: JSON.stringify({ question: q, sources: citations, history: active.turns.slice(-4) }) });
-        const result = await response.json();
-        if (!response.ok || !result.answer) throw new Error(result.error || 'Model request failed.');
-        answer = result.answer; mode = 'generated';
+        answer = await streamAnswer(q, citations, active.turns.slice(-4), session.access_token, setStreamingText);
+        const references = [...answer.matchAll(/\[(\d+)\]/g)].map(m => Number(m[1]));
+        if (!references.length || references.some(n => n < 1 || n > citations.length)) {
+          answer = extractAnswer(q, citations);
+          setNotice('The generated answer lacked valid references. Showing source excerpts.');
+        } else mode = 'generated';
       }
     } catch (e) {
       setNotice(`${e instanceof Error ? e.message : 'Model unavailable.'} Showing matching excerpts instead.`);
     } finally {
       const assistant: Turn = { id: id(), role: 'assistant', text: answer, citations, mode };
       setChats(prev => prev.map(c => c.id === chatId ? { ...c, turns: [...c.turns, assistant], updatedAt: Date.now() } : c));
+      setStreamingText('');
       setBusy(false);
     }
+  }
+  async function reindex(doc: SourceDocument) {
+    if (!session || !embeddings) return;
+    setNotice('Indexing ' + doc.name + '…');
+    try {
+      const indexed = await embedDocument(doc, session.access_token);
+      const next = docsRef.current.map(d => d.id === doc.id ? indexed : d);
+      docsRef.current = next;
+      await updateDocs(next);
+      setNotice('Search index updated.');
+    } catch { setNotice('Could not update the search index.'); }
   }
   useEffect(() => {
     if (pendingQuestion === null) {
@@ -350,13 +404,20 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
     onPendingQuestionHandled();
     void ask(pendingQuestion);
   }, [pendingQuestion, session?.access_token, loaded]);
-  function openSource(source: Citation | SourceDocument) { setSelectedSource(source); setModal('source'); }
+  function openSource(source: Citation | SourceDocument) {
+    setSelectedSource(source);
+    setViewerOpen(true);
+    setDeskTab('evidence');
+    setSidebarOpen(false);
+  }
   function removeSource(source: SourceDocument) {
     if (!confirm(`Remove “${source.name}” from your sources?`)) return;
     void updateDocs(docs.filter(d => d.id !== source.id));
+    void deleteSourceJob(source.id).catch(() => {});
+    if (selectedSource && ('documentId' in selectedSource ? selectedSource.documentId : selectedSource.id) === source.id) setSelectedSource(null);
     setModal(null); setNotice('Source removed.');
   }
-  function navigate(next: 'ask' | 'library') { setView(next); setSidebarOpen(false); }
+  function navigate(next: 'ask' | 'library') { setView(next); setDeskTab('conversation'); setSidebarOpen(false); }
   function renderText(turn: Turn) {
     return turn.text.split(/(\[\d+\])/g).map((part, i) => {
       const match = part.match(/^\[(\d+)\]$/);
@@ -366,10 +427,22 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
   }
   const visibleDocs = docs.filter(d => d.name.toLowerCase().includes(query.toLowerCase()));
 
-  return <div className="app-shell">
-    <Sprout onMic={toggleVoice} listening={listening} busy={busy} onGuide={() => goToGuideStep(0)}
+  return <div className={`app-shell reading-desk mobile-desk-${deskTab} ${viewerOpen ? '' : 'viewer-closed'}`}
+    onTouchStart={e => { touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+    onTouchEnd={e => {
+      if (!touchStart.current || !window.matchMedia('(max-width: 1000px)').matches) return;
+      const dx = e.changedTouches[0].clientX - touchStart.current.x;
+      const dy = e.changedTouches[0].clientY - touchStart.current.y;
+      touchStart.current = null;
+      if (Math.abs(dx) < 80 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+      const tabs = ['sources', 'conversation', 'evidence'] as const;
+      const index = tabs.indexOf(deskTab);
+      const next = tabs[index + (dx < 0 ? 1 : -1)];
+      if (next) { setDeskTab(next); setSidebarOpen(false); }
+    }}>
+    <Sprout onMic={toggleVoice} listening={listening} busy={busy} processing={uploading} onGuide={() => goToGuideStep(0)}
       guiding={guideStep !== null && !modal} guideTarget={guideTarget} onGuidePosition={setGuidePetPoint}/>
-    <input ref={inputRef} type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown" className="visually-hidden"
+    <input ref={inputRef} type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown,.mp3,.wav,.m4a,.mp4,.mov,.webm" className="visually-hidden"
       onChange={e => { if (e.target.files) void upload(e.target.files); }} />
     {sidebarOpen && <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)}/>}
     <aside className={`sidebar ${sidebarOpen ? 'is-open' : ''}`}>
@@ -384,13 +457,22 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
         </div>
         <div className="side-section sources-section">
           <div className="section-heading"><div className="section-label">Your sources</div><span className="count-pill">{docs.length}</span></div>
-          <button data-guide="upload" className={`upload-zone ${dragging ? 'dragging' : ''}`} disabled={uploading || !loaded}
+          <button data-guide="upload" className={`upload-zone ${dragging ? 'dragging' : ''}`} disabled={!loaded}
             onClick={() => inputRef.current?.click()}
             onDragOver={e => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={drop}>
             <CloudUpload size={23} strokeWidth={1.7}/>
             <strong>{uploading ? 'Processing files…' : 'Upload documents'}</strong>
-            <span>PDF, DOCX, TXT, MD</span>
+            <span>Documents, audio, video</span>
           </button>
+          <p className="upload-note">Audio and video use OpenAI transcription. Video visuals are not analyzed.</p>
+          {embeddings && <p className="upload-note">Source passages are sent to OpenAI for search indexing.</p>}
+          <label className="ocr-choice">OCR language
+            <select value={ocrLanguage} onChange={e => setOcrLanguage(e.target.value as typeof ocrLanguage)}>
+              <option value="eng">English</option><option value="hin">Hindi</option><option value="pan">Punjabi</option>
+              <option value="eng+hin+pan">All three</option>
+            </select>
+          </label>
+          <JobList jobs={pendingJobs} onCancel={sourceJobs.cancel} onRetry={sourceJobs.retry} onRemove={sourceJobs.remove}/>
           <div className="source-list">
             {docs.slice(0, 8).map(doc => <button className="source-item" key={doc.id} onClick={() => openSource(doc)}>
               <FileIcon format={doc.format}/><span className="source-meta"><strong>{doc.name}</strong><small><i/> Ready{doc.sample ? ' · Sample' : ''}</small></span>
@@ -411,6 +493,9 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
           ) : <p className="side-empty">Your conversations will appear here.</p>}
         </div>
       </div>
+      <div className="desk-zest-dock desktop-zest-dock" data-zest-dock>
+        <span><strong>Zest</strong><small>Your reading companion</small></span>
+      </div>
       <div className="sidebar-footer">
         <span className="workspace-avatar"><Layers3 size={19}/></span>
         <span className="workspace-name"><strong>{user?.email || 'Guest workspace'}</strong><small>{user ? 'Private workspace' : 'Sign in to chat'}</small></span>
@@ -428,40 +513,56 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
           <span className="crumb-workspace">Workspace</span><ChevronRight size={15}/><strong>{view === 'ask' ? 'Ask documents' : 'Document library'}</strong>
         </div>
         <div className="top-actions">
+          {!viewerOpen && <button className="icon-button desk-open-viewer" onClick={() => { setViewerOpen(true); setDeskTab('evidence'); }} aria-label="Open source viewer" title="Open source viewer"><BookOpen size={18}/></button>}
           <span className="status-pill"><i/> {model ? 'Model connected' : 'Local workspace'}</span>
           {!session && <button className="login-button" onClick={onOpenLogin}><LogIn size={16}/> Log in</button>}
           <button className="icon-button top-settings" onClick={() => setDark(!dark)} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}>{dark ? <Sun size={19}/> : <Moon size={19}/>}</button>
           <button data-guide="settings" className="icon-button top-settings" onClick={() => setModal('settings')} aria-label="Workspace settings"><Settings2 size={19}/></button>
         </div>
       </header>
+      <nav className="desk-mobile-tabs" aria-label="Reading desk views">
+        {(['sources', 'conversation', 'evidence'] as const).map(tab => <button key={tab}
+          aria-current={deskTab === tab ? 'page' : undefined} onClick={() => setDeskTab(tab)}>
+          {tab === 'sources' ? 'Sources' : tab === 'conversation' ? 'Conversation' : 'Evidence'}
+        </button>)}
+      </nav>
+      <section className="desk-mobile-sources">
+        <div className="desk-kicker"><span/> Source index</div>
+        <h2>Your sources</h2>
+        <p className="upload-note">Audio and video use OpenAI transcription. Video visuals are not analyzed.</p>
+        <label className="ocr-choice">OCR language
+          <select value={ocrLanguage} onChange={e => setOcrLanguage(e.target.value as typeof ocrLanguage)}>
+            <option value="eng">English</option><option value="hin">Hindi</option><option value="pan">Punjabi</option>
+            <option value="eng+hin+pan">All three</option>
+          </select>
+        </label>
+        <button className="desk-add-source" onClick={() => inputRef.current?.click()} disabled={!loaded}><Plus size={16}/> Add source</button>
+        {docs.map(doc => <button className="desk-mobile-source" key={doc.id} onClick={() => openSource(doc)}>
+          <FileIcon format={doc.format}/><span>{doc.name}</span><ChevronRight size={16}/>
+        </button>)}
+        <JobList jobs={pendingJobs} onCancel={sourceJobs.cancel} onRetry={sourceJobs.retry} onRemove={sourceJobs.remove}/>
+        {!docs.length && <p>No sources yet. Add a document to begin.</p>}
+      </section>
       {view === 'ask' ? <>
         <div className="content-scroll">
           <div className="content-inner">
-            <section className={`hero ${active?.turns.length ? 'hero-in-chat' : ''}`} aria-label="Sage workspace">
-              <InkBackdrop/>
-              <div className="hero-copy">
-                <div className="eyebrow"><Sparkles size={14}/> Knowledge assistant</div>
-                <h1>Ask your documents</h1>
-                {!active?.turns.length && <p>Find answers in your documentation, with clear references back to the original sources.</p>}
-              </div>
-              <HeroArt/>
+            <section className="desk-heading">
+              <div className="desk-kicker"><span/> Sage reading desk</div>
+              <h1>{active?.turns.length ? 'Conversation' : 'Ask your documents'}</h1>
+              {!active?.turns.length && <p>Read, ask, and follow the evidence in your sources.</p>}
             </section>
             {!active?.turns.length ? <>
-              <section className="suggestions" data-guide="suggestions">
-                <div className="section-title-row"><div><h2>Suggested questions</h2>
-                  <p>{sampleOnly ? 'Explore the sample documents with a question.' : 'Start exploring your connected sources.'}</p></div>
-                  <span className="suggestion-spark"><Sparkles size={17}/></span>
-                </div>
-                <div className="suggestion-grid">
-                  {(sampleOnly ? suggestions : docs.length ? docs.slice(0, 4).map((d, i) => ({
-                    icon: [BookOpen, ListChecks, ShieldCheck, Lightbulb][i], color: ['sage','blue','peach','mint'][i],
+              <section className="desk-start" data-guide="suggestions">
+                <div className="desk-section-label">Suggested questions</div>
+                <p>{sampleOnly ? 'Try a question with the sample sources.' : 'Start with a question about your sources.'}</p>
+                <div className="desk-question-list">
+                  {(sampleOnly ? suggestions : docs.slice(0, 4).map(d => ({
                     title: `Summarize ${d.name.replace(/\.[^.]+$/, '')}`, label: d.name
-                  })) : []).map(s => <button className="suggestion-card" key={s.title} onClick={() => void ask(s.title)} disabled={busy}>
-                    <span className={`suggestion-icon ${s.color}`}><s.icon size={20} strokeWidth={1.8}/></span>
-                    <span className="suggestion-text"><strong>{s.title}</strong><small>{s.label}</small></span>
-                    <ArrowRight className="card-arrow" size={17}/>
+                  }))).map((s, index) => <button className="desk-question" key={s.title} onClick={() => void ask(s.title)} disabled={busy}>
+                    <span className="question-number">{String(index + 1).padStart(2, '0')}</span>
+                    <span>{s.title}</span><ArrowRight size={17}/>
                   </button>)}
-                  {!docs.length && <button className="suggestion-card empty-upload" onClick={() => inputRef.current?.click()}><CloudUpload size={20}/> Upload your first document <ArrowRight size={17}/></button>}
+                  {!docs.length && <button className="desk-question" onClick={() => inputRef.current?.click()}><CloudUpload size={18}/> Upload your first document <ArrowRight size={17}/></button>}
                 </div>
               </section>
             </> : <section className="conversation">
@@ -477,7 +578,13 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
                   </div>}
                 </div>
               </div>)}
-              {busy && <div className="thinking"><LeafPet className="thinking-pet"/> Zest is searching your sources…</div>}
+              {!busy && !!active.turns.at(-1)?.citations?.length && <div className="followups">
+                <span>Follow up</span>
+                <button onClick={() => void ask('Explain that in more detail')}>Explain in more detail</button>
+                <button onClick={() => void ask('What else do the sources say about this?')}>What else do the sources say?</button>
+              </div>}
+              {busy && <div className="thinking"><LeafPet className="thinking-pet"/> {streamingText ? 'Sage is answering…' : 'Zest is searching your sources…'}</div>}
+              {busy && streamingText && <div className="turn assistant"><div className="turn-body"><div className="turn-label">Sage</div><div className="turn-text">{streamingText}</div></div></div>}
               <div ref={endRef}/>
             </section>}
           </div>
@@ -511,13 +618,24 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
           }
         }}><Trash2 size={15}/> Remove sample documents</button>}
         <div className="library-search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search documents" aria-label="Search documents"/></div>
+        <JobList jobs={pendingJobs} onCancel={sourceJobs.cancel} onRetry={sourceJobs.retry} onRemove={sourceJobs.remove}/>
         <div className="library-list">{visibleDocs.map(doc => <div className="library-row" key={doc.id}>
           <button className="library-source" onClick={() => openSource(doc)}><FileIcon format={doc.format}/><span><strong>{doc.name}</strong><small>{doc.format.toUpperCase()} · {doc.passages.length} passages{doc.sample ? ' · Sample' : ''}</small></span></button>
+          {embeddings && !doc.passages.every(p => p.embedding?.length) && <button className="secondary-button" onClick={() => void reindex(doc)}>Index</button>}
           <button className="icon-button" aria-label={`Remove ${doc.name}`} onClick={() => removeSource(doc)}><Trash2 size={17}/></button>
         </div>)}
         {!visibleDocs.length && <p className="side-empty">No documents found.</p>}</div>
       </div></div>}
+      <div className="desk-zest-dock mobile-zest-dock" data-zest-dock>
+        <span><strong>Zest</strong><small>Your reading companion</small></span>
+      </div>
     </main>
+    {(viewerOpen || deskTab === 'evidence') && <SourceViewer
+      source={selectedSource}
+      document={docs.find(d => d.id === (selectedSource && 'documentId' in selectedSource ? selectedSource.documentId : selectedSource?.id)) || null}
+      onClose={() => { setViewerOpen(false); setDeskTab('conversation'); }}
+      onSelect={setSelectedSource}
+    />}
     {guideStep !== null && !modal && <Guide step={guideStep} petPoint={guidePetPoint} onStep={goToGuideStep} onClose={closeGuide}/>}
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification"><X size={16}/></button></div>}
     {modal && <div className="modal-backdrop" onMouseDown={() => setModal(null)}>

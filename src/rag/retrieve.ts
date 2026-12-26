@@ -2,7 +2,7 @@ import type { Citation, SourceDocument } from './types';
 
 const stop = new Set('a an the is are was were be been being do does did can could would should will to of in on at for from with by and or as it its this that these those how what which who when where why i me my we our you your they their about tell explain please give summarize summary document documents'.split(' '));
 function tokens(text: string): string[] {
-  return (text.toLowerCase().match(/[a-z0-9]+/g) || [])
+  return (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [])
     .filter(word => word.length > 1 && !stop.has(word))
     .map(word => word.length > 4 ? word.replace(/(ies|ing|s)$/, ending => ending === 'ies' ? 'y' : '') : word);
 }

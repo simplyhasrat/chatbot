@@ -1,66 +1,50 @@
 # Sage
 
-A local document question-answering workspace built with React, TypeScript, and Vite.
+A Vite, React and TypeScript reading workspace for asking questions about documents and recordings.
 
-## Run
+## Run locally
 
-Requires Node.js 22 or newer.
+Use Node.js 22 or newer.
 
 ```sh
 npm install
-npm run dev
+npm run dev -- --port 3001
 ```
 
-Open http://127.0.0.1:3000. Three clearly labeled sample documents are included for exploration. Remove them from Document library when you are ready to use your own sources.
-
-## Sign in with Supabase
-
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env` using the values from your Supabase project's API settings, then restart the app. Existing `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` entries are also supported. The landing page and workspace are available without signing in; the top **Log in** button opens sign-in, and submitting a chat question prompts for login if needed. Sign in with email and password, or create an account; if email confirmation is enabled in Supabase, confirm the address before signing in. The browser only uses the project's public/publishable key—never put a Supabase secret or service-role key in a `VITE_` variable. The local model API verifies the signed-in user's access token with Supabase.
-
-Documents can be uploaded before signing in and remain in this browser. Guest documents are moved into the first account that signs in to chat; signed-in users' chats and documents are kept separate by account. Data is not synced to Supabase or shared between devices.
-
-## Git and terminal in VS Code
-
-Open `Sage.code-workspace` in VS Code to use the project workspace. On macOS you can open it from the project folder with:
-
-```sh
-open -a "Visual Studio Code" Sage.code-workspace
-```
-
-The integrated terminal opens in the project folder using zsh on macOS. Use **Terminal → Run Task** to start the dev server, build, install dependencies, or view Git status. The Source Control panel uses this project’s Git repository.
-
-For regular Git work, the terminal supports the usual commands:
-
-```sh
-git status -sb
-git pull
-git add <file>
-git commit -m "Describe the change"
-git push
-```
-
-The local Git identity uses your existing configured name and email. The `.env` file is ignored by Git.
-
-## Upload and ask
-
-Upload PDF, DOCX, TXT, or Markdown files, up to 20 MB each, using the upload area or drag and drop. Text is extracted in the browser and split into overlapping passages. PDF citations include page numbers. Scanned PDFs require OCR before upload.
-
-Ask a question or select a suggestion. The app ranks passages using lexical relevance and displays clickable citations. Without a model key, it returns matching source sentences. This local mode is extractive and can miss paraphrased questions.
-
-Documents and extracted passages are saved in IndexedDB. Chat history is saved in localStorage. Both are specific to the browser and origin. Clearing browser data removes them. Original files are not retained.
-
-## Optional generated answers
-
-Copy `.env.example` to `.env` and set `OPENAI_API_KEY` or `DEEPSEEK_API_KEY`. Optionally set `OPENAI_MODEL` or `DEEPSEEK_MODEL`. If both keys are set, OpenAI is selected by default. Set `AI_PROVIDER=deepseek` or `AI_PROVIDER=openai` to choose explicitly. Restart the server. Keys stay on the server. The app sends the question, relevant excerpts, and up to four recent turns to the selected provider for an answer. Provider usage may incur charges. Review your data handling requirements before enabling this.
-
-The server binds to the loopback interface. Authentication is provided by Supabase; the local model API requires a valid Supabase access token.
-
-## Build and verify
+Open http://127.0.0.1:3001/#workspace. The landing page is at the root URL. The workspace includes sample sources.
 
 ```sh
 npm run build
-npm test
 npm start
 ```
 
-The production server serves the built app and its local API. `npm run preview` also supports the API for local preview.
+## Source processing
+
+PDF, DOCX, TXT and Markdown files are extracted in the browser. PDF pages with little text are rendered and passed to Tesseract.js. Choose English, Hindi, Punjabi or all three in the source panel. OCR downloads language and worker assets on first use.
+
+MP3, WAV, M4A, MP4, MOV and WebM files use FFmpeg and the OpenAI transcription API. FFmpeg must be available on the server's PATH. The default diarization model is `gpt-4o-transcribe-diarize`. Its announced retirement date is February 26, 2027. The `TRANSCRIPTION_MODEL` option can select a compatible replacement. Speaker labels are local to each ten-minute part. Video visuals are not analyzed.
+
+Uploads are limited to 20 MB each. The browser stores originals and processing jobs in IndexedDB. Jobs can be cancelled, retried or removed. An interrupted job restarts when the workspace is reopened. Processing requires an open workspace.
+
+## Search and answers
+
+When OpenAI embeddings are available, new sources are indexed with `text-embedding-3-small`. Existing sources can be indexed from Document library. Search combines keyword and vector rankings, then uses the configured answer model to rerank candidates. Without embeddings, Sage uses local keyword retrieval.
+
+Generated answers stream when a model is available. Citations open the source passage, PDF page or recording timestamp. PDF highlights are available for text that matches the original text layer. Scanned pages have an extracted passage alongside the rendered page.
+
+The source viewer offers Short, Detailed, Key points and Chapters summaries. These are extractive summaries built from all readable sections and cached locally. Unreadable pages are listed.
+
+The existing Supabase login and model configuration are used by the application. OpenAI usage can incur charges for embeddings, transcription and generation. Source text and recordings are sent to the configured providers for those features.
+
+## Evaluation
+
+```sh
+node --test tests/documents.test.mjs tests/retrieval.test.mjs tests/summaries.test.mjs
+node evaluation/run.mjs
+```
+
+The evaluation uses a small synthetic English, Hindi and Punjabi set. It measures local retrieval recall, passage citation precision and abstention. It does not measure generated claim accuracy or real transcription quality.
+
+## Deployment status
+
+This implementation stores sources, vectors and conversations in the browser. It does not yet sync them across devices or run a persistent server job queue. A Supabase schema migration is prepared in `supabase/migrations/`; it enables pgvector and row-level security, creates a private originals bucket, and defines the cloud data tables. It has not been applied to a project, and it intentionally contains no access policies. Cloud CRUD, per-user database and Storage policies, and the background worker remain separate work requiring a security review. Live provider calls, OCR on representative scans, media alignment and multilingual quality require validation with real source material before production use.
