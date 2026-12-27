@@ -10,12 +10,13 @@ const authEnv = {
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key'
 };
 const authHeaders = { authorization: 'Bearer valid-user-token' };
+const authUserId = '11111111-1111-1111-1111-111111111111';
 function mockAuth(t, nextFetch = async () => { throw new Error('Unexpected request'); }) {
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (String(url) === `${authEnv.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/user`) {
       assert.equal(options.headers.apikey, authEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
       assert.equal(options.headers.Authorization, authHeaders.authorization);
-      return { ok: true, status: 200 };
+      return { ok: true, status: 200, json: async () => ({ id: authUserId }) };
     }
     return nextFetch(url, options);
   });
@@ -39,9 +40,17 @@ test('rejects expired or invalid Supabase access tokens', async (t) => {
 test('reports local mode without exposing credentials to an authenticated user', async (t) => {
   mockAuth(t);
   const res = response();
-  await createRagHandler(authEnv)({ url: '/api/status', method: 'GET', headers: authHeaders }, res, () => {});
+  const req = { url: '/api/status', method: 'GET', headers: authHeaders };
+  await createRagHandler(authEnv)(req, res, () => {});
   assert.equal(res.code, 200);
   assert.deepEqual(JSON.parse(res.body), { generated: false, model: null, provider: null });
+  assert.deepEqual(req.auth, { userId: authUserId });
+});
+test('fails closed when the auth response has no user identity', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200, json: async () => ({}) }));
+  const res = response();
+  await createRagHandler(authEnv)({ url: '/api/status', method: 'GET', headers: authHeaders }, res, () => {});
+  assert.equal(res.code, 503);
 });
 test('rejects generation without a configured key', async (t) => {
   mockAuth(t);

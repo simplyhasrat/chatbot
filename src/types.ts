@@ -47,7 +47,5 @@ export interface AppSettings {
   soundEnabled: boolean;
   speechOutputEnabled: boolean;
   streamSpeed: number; // ms delay per token, 0 = instant
-  apiKey?: string;
-  apiProvider?: 'builtin' | 'gemini';
   userAvatarName: string;
 }

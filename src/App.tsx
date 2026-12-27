@@ -21,36 +21,11 @@ import { speechService } from './utils/speech';
 import { loadDocuments, sampleDocuments, saveDocuments } from './rag/documents';
 import { extractAnswer, retrieve } from './rag/retrieve';
 import type { Chat, Citation, SourceDocument, Turn } from './rag/types';
+import { ACTIVE_KEY, CHAT_KEY, initialActiveId, initialChats, newChat } from './rag/chat-storage';
 import { supabase } from './utils/supabase';
+import { clearLegacyProviderCredentials } from './utils/storage';
 
-const CHAT_KEY = 'documind-chats-v1';
-const ACTIVE_KEY = 'documind-active-v1';
 const id = () => crypto.randomUUID();
-const newChat = (): Chat => ({ id: id(), title: 'New conversation', updatedAt: Date.now(), turns: [] });
-function initialChats(userId: string): Chat[] {
-  try {
-    const key = `${CHAT_KEY}:${userId}`;
-    const saved = localStorage.getItem(key);
-    const legacy = saved || userId === 'guest' ? null : localStorage.getItem(CHAT_KEY);
-    const stored = JSON.parse(saved || legacy || 'null');
-    if (!saved && legacy && Array.isArray(stored)) {
-      localStorage.setItem(key, legacy);
-      localStorage.removeItem(CHAT_KEY);
-    }
-    return Array.isArray(stored) && stored.length ? stored : [newChat()];
-  } catch { return [newChat()]; }
-}
-function initialActiveId(userId: string): string {
-  const key = `${ACTIVE_KEY}:${userId}`;
-  const saved = localStorage.getItem(key);
-  if (saved) return saved;
-  const legacy = userId === 'guest' ? '' : localStorage.getItem(ACTIVE_KEY) || '';
-  if (legacy) {
-    localStorage.setItem(key, legacy);
-    localStorage.removeItem(ACTIVE_KEY);
-  }
-  return legacy;
-}
 
 const suggestions = [
   { icon: PanelsTopLeft, color: 'sage', title: 'What are the core features of Atlas?', label: 'Product overview' },
@@ -88,6 +63,7 @@ export default function App() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState(() => window.location.hash === '#workspace');
+  useEffect(() => { clearLegacyProviderCredentials(); }, []);
   useEffect(() => {
     if (!client) { setAuthReady(true); return; }
     const { data: { subscription } } = client.auth.onAuthStateChange((_event, nextSession) => {

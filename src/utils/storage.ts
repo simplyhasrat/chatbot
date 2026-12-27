@@ -6,17 +6,27 @@ const STORAGE_KEYS = {
   SETTINGS: 'sage_chatbot_settings_v1',
 };
 
-const envApiKey = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim() || '';
-
 export const defaultSettings: AppSettings = {
   theme: 'light',
   soundEnabled: true,
   speechOutputEnabled: false,
   streamSpeed: Number(import.meta.env.VITE_DEFAULT_STREAM_SPEED) || 15,
-  apiKey: envApiKey,
-  apiProvider: envApiKey ? 'gemini' : 'builtin',
   userAvatarName: 'You',
 };
+
+export function clearLegacyProviderCredentials() {
+  try {
+    const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+    if (!data) return;
+    const saved = JSON.parse(data);
+    if (!saved || typeof saved !== 'object' || (!('apiKey' in saved) && !('apiProvider' in saved))) return;
+    delete saved.apiKey;
+    delete saved.apiProvider;
+    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(saved));
+  } catch (error) {
+    console.error('Failed to remove legacy browser provider credentials', error);
+  }
+}
 
 export const Storage = {
   getConversations(): Conversation[] {
@@ -58,8 +68,11 @@ export const Storage = {
 
   getSettings(): AppSettings {
     try {
+      clearLegacyProviderCredentials();
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      return data ? { ...defaultSettings, ...JSON.parse(data) } : defaultSettings;
+      if (!data) return defaultSettings;
+      const saved = JSON.parse(data);
+      return { ...defaultSettings, ...saved };
     } catch {
       return defaultSettings;
     }
@@ -67,7 +80,10 @@ export const Storage = {
 
   saveSettings(settings: AppSettings) {
     try {
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+      const safeSettings: Record<string, unknown> = { ...settings };
+      delete safeSettings.apiKey;
+      delete safeSettings.apiProvider;
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(safeSettings));
     } catch (e) {
       console.error('Failed to save settings', e);
     }

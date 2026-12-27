@@ -39,12 +39,13 @@ The existing Supabase login and model configuration are used by the application.
 ## Evaluation
 
 ```sh
-node --test tests/documents.test.mjs tests/retrieval.test.mjs tests/summaries.test.mjs
+npm test
+npx supabase test db
 node evaluation/run.mjs
 ```
 
-The evaluation uses a small synthetic English, Hindi and Punjabi set. It measures local retrieval recall, passage citation precision and abstention. It does not measure generated claim accuracy or real transcription quality.
+The database test suite checks owner isolation for the Supabase tables and originals bucket. It requires a running local Supabase stack. The evaluation uses a small synthetic English, Hindi and Punjabi set; it measures local retrieval recall, passage citation precision and abstention, not generated claim accuracy or real transcription quality.
 
 ## Deployment status
 
-This implementation stores sources, vectors and conversations in the browser. It does not yet sync them across devices or run a persistent server job queue. A Supabase schema migration is prepared in `supabase/migrations/`; it enables pgvector and row-level security, creates a private originals bucket, and defines the cloud data tables. It has not been applied to a project, and it intentionally contains no access policies. Cloud CRUD, per-user database and Storage policies, and the background worker remain separate work requiring a security review. Live provider calls, OCR on representative scans, media alignment and multilingual quality require validation with real source material before production use.
+The initial Supabase schema migration is applied to the configured project. A follow-up migration adds owner-scoped table grants and RLS policies plus owner- and source-bound policies for the private originals bucket; that follow-up has not been applied to the project. Cloud CRUD and a persistent server job queue are not implemented, so Sage still stores sources, vectors and conversations in the browser. Guest documents and chats are not silently transferred to signed-in accounts; legacy unscoped browser data is left untouched. Live provider calls, OCR on representative scans, media alignment and multilingual quality require validation with real source material before production use.

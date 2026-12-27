@@ -10,8 +10,7 @@ interface StreamOptions {
 export class AIEngine {
   /**
    * Generates a thoughtful, context-aware response.
-   * If Gemini API Key is provided in settings or .env, connects to Google Gemini API.
-   * Otherwise, provides high-fidelity simulated intelligence based on persona and queries.
+   * Uses the built-in response engine; provider requests belong on the authenticated server.
    */
   async generateResponse(
     messages: Message[],
@@ -22,21 +21,6 @@ export class AIEngine {
     const activePersona = PERSONAS.find((p) => p.id === personaId) || PERSONAS[0];
     const latestMessage = messages[messages.length - 1];
     const query = latestMessage?.content.trim() || '';
-
-    // Check if Gemini API key is provided via UI settings or .env file
-    const envApiKey = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim() || '';
-    const activeApiKey = settings.apiKey?.trim() || envApiKey;
-
-    if ((settings.apiProvider === 'gemini' || (!settings.apiKey && envApiKey)) && activeApiKey) {
-      try {
-        await this.streamGeminiResponse(messages, activePersona.systemPrompt, activeApiKey, options);
-        return;
-      } catch (err) {
-        console.warn('Gemini API call failed, falling back to built-in Sage engine:', err);
-      }
-    }
-
-    // Built-in intelligent response generator
     const replyTemplate = this.generateSmartResponse(query, personaId, messages);
     await this.simulateStream(replyTemplate, settings.streamSpeed, options);
   }
@@ -68,72 +52,6 @@ export class AIEngine {
       }
 
       await new Promise((resolve) => setTimeout(resolve, delay));
-    }
-
-    options.onComplete(accumulated);
-  }
-
-  private async streamGeminiResponse(
-    messages: Message[],
-    systemInstruction: string,
-    apiKey: string,
-    options: StreamOptions
-  ) {
-    const contents = messages.map((m) => ({
-      role: m.role === 'user' ? 'user' : 'model',
-      parts: [{ text: m.content }],
-    }));
-
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:streamGenerateContent?alt=sse&key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: systemInstruction }] },
-          contents,
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 2048,
-          },
-        }),
-        signal: options.signal,
-      }
-    );
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Gemini API Error (${response.status}): ${errorText}`);
-    }
-
-    const reader = response.body?.getReader();
-    const decoder = new TextDecoder();
-    let accumulated = '';
-
-    if (!reader) throw new Error('No readable stream available');
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value, { stream: true });
-      const lines = chunk.split('\n');
-
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          try {
-            const data = JSON.parse(line.substring(6));
-            const candidate = data.candidates?.[0];
-            const textPart = candidate?.content?.parts?.[0]?.text;
-            if (textPart) {
-              accumulated += textPart;
-              options.onChunk(textPart, accumulated);
-            }
-          } catch {
-            // Ignore parse errors on partial chunks
-          }
-        }
-      }
     }
 
     options.onComplete(accumulated);

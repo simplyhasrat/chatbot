@@ -5,10 +5,8 @@ import {
   Volume2, 
   Mic, 
   Zap, 
-  Key, 
   Trash2, 
   Check, 
-  Sparkles,
   ShieldCheck,
   HelpCircle
 } from 'lucide-react';
@@ -29,8 +27,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSaveSettings,
   onClearAllChats,
 }) => {
-  const [apiKey, setApiKey] = useState(settings.apiKey || '');
-  const [provider, setProvider] = useState<'builtin' | 'gemini'>(settings.apiProvider || 'builtin');
   const [speed, setSpeed] = useState(settings.streamSpeed);
   const [sound, setSound] = useState(settings.soundEnabled);
   const [speech, setSpeech] = useState(settings.speechOutputEnabled);
@@ -41,8 +37,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleSave = () => {
     onSaveSettings({
-      apiKey,
-      apiProvider: provider,
       streamSpeed: speed,
       soundEnabled: sound,
       speechOutputEnabled: speech,
@@ -175,54 +169,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <label className="block text-xs font-semibold uppercase tracking-wider text-sage-500 dark:text-sage-400 mb-2.5">
               Intelligence Engine
             </label>
-            <div className="space-y-3">
-              <div className="flex space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setProvider('builtin')}
-                  className={`flex-1 py-2 px-3 rounded-xl border text-xs font-medium text-center transition-all ${
-                    provider === 'builtin'
-                      ? 'border-sage-500 bg-sage-50 dark:bg-forest-800 text-sage-900 dark:text-white ring-1 ring-sage-500'
-                      : 'border-sage-200 dark:border-forest-700 text-sage-700 dark:text-sage-300'
-                  }`}
-                >
-                  ⚡ Built-in Sage Engine
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setProvider('gemini')}
-                  className={`flex-1 py-2 px-3 rounded-xl border text-xs font-medium text-center transition-all ${
-                    provider === 'gemini'
-                      ? 'border-sage-500 bg-sage-50 dark:bg-forest-800 text-sage-900 dark:text-white ring-1 ring-sage-500'
-                      : 'border-sage-200 dark:border-forest-700 text-sage-700 dark:text-sage-300'
-                  }`}
-                >
-                  ✨ Google Gemini API
-                </button>
-              </div>
-
-              {provider === 'gemini' ? (
-                <div className="space-y-1.5 animate-fade-in">
-                  <div className="relative">
-                    <Key size={14} className="absolute left-3 top-3 text-sage-400" />
-                    <input
-                      type="password"
-                      value={apiKey}
-                      onChange={(e) => setApiKey(e.target.value)}
-                      placeholder="Paste your Google Gemini API key..."
-                      className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-sage-50/70 dark:bg-forest-850 border border-sage-300 dark:border-forest-700 text-sage-950 dark:text-white focus:outline-none focus:ring-1 focus:ring-sage-500"
-                    />
-                  </div>
-                  <p className="text-[11px] text-sage-500">
-                    Your key is stored only in your local browser and never sent anywhere else.
-                  </p>
-                </div>
-              ) : (
-                <p className="text-xs text-sage-600 dark:text-sage-400 bg-sage-50 dark:bg-forest-850 p-2.5 rounded-xl border border-sage-200/70 dark:border-forest-800 leading-relaxed">
-                  The built-in engine provides intelligent contextual reasoning, code architecture, writing assistance, and mindfulness practices completely offline with zero API key required.
-                </p>
-              )}
-            </div>
+            <p className="text-xs text-sage-600 dark:text-sage-400 bg-sage-50 dark:bg-forest-850 p-2.5 rounded-xl border border-sage-200/70 dark:border-forest-800 leading-relaxed">
+              Provider credentials are configured on the server and are never stored in browser settings.
+            </p>
           </div>
 
           {/* Danger Zone */}

@@ -25,7 +25,9 @@ export function createRagHandler(env = process.env) {
         signal: AbortSignal.timeout(10000)
       });
       if (response.status >= 500 || response.status === 429) return null;
-      return response.ok;
+      if (!response.ok) return false;
+      const user = await response.json();
+      return typeof user?.id === 'string' && user.id ? user.id : null;
     } catch {
       return null;
     }
@@ -50,9 +52,10 @@ export function createRagHandler(env = process.env) {
         } catch { return send(res, 403, { error: 'Origin not allowed.' }); }
       }
     }
-    const authenticated = await verifySession(req);
-    if (authenticated === null) return send(res, 503, { error: 'Authentication service is unavailable or not configured.' });
-    if (!authenticated) return send(res, 401, { error: 'Authentication required.' });
+    const userId = await verifySession(req);
+    if (userId === null) return send(res, 503, { error: 'Authentication service is unavailable or not configured.' });
+    if (!userId) return send(res, 401, { error: 'Authentication required.' });
+    req.auth = Object.freeze({ userId });
     if (isCapabilities) return send(res, 200, { embeddings: Boolean(env.OPENAI_API_KEY?.trim()), transcription: Boolean(env.OPENAI_API_KEY?.trim()) });
     if (isMedia) return transcribeMedia(req, res, env, send);
     if (isEmbed || isRank) {

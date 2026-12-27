@@ -151,38 +151,10 @@ function openDatabase(): Promise<IDBDatabase> {
 export async function loadDocuments(userId: string): Promise<SourceDocument[] | undefined> {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction('workspace', 'readwrite');
+    const transaction = db.transaction('workspace', 'readonly');
     const store = transaction.objectStore('workspace');
     const request = store.get(`documents:${userId}`);
-    request.onsuccess = () => {
-      if (request.result !== undefined) {
-        resolve(request.result as SourceDocument[]);
-        return;
-      }
-      const legacy = store.get('documents');
-      legacy.onsuccess = () => {
-        if (legacy.result !== undefined) {
-          store.put(legacy.result, `documents:${userId}`);
-          store.delete('documents');
-          resolve(legacy.result as SourceDocument[]);
-          return;
-        }
-        if (userId === 'guest') {
-          resolve(undefined);
-          return;
-        }
-        const guest = store.get('documents:guest');
-        guest.onsuccess = () => {
-          if (guest.result !== undefined) {
-            store.put(guest.result, `documents:${userId}`);
-            store.delete('documents:guest');
-          }
-          resolve(guest.result as SourceDocument[] | undefined);
-        };
-        guest.onerror = () => reject(guest.error);
-      };
-      legacy.onerror = () => reject(legacy.error);
-    };
+    request.onsuccess = () => resolve(request.result as SourceDocument[] | undefined);
     request.onerror = () => reject(request.error);
     transaction.oncomplete = () => db.close();
     transaction.onerror = () => { db.close(); reject(transaction.error); };
