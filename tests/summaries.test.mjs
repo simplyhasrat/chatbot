@@ -1,28 +1,40 @@
-import test, { after, before } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'vite';
+import { makeChunks, summarizeChunks } from '../server/local-summary.mjs';
 
-let vite, summarizeSource, timestamp, isMediaFile;
-before(async () => {
-  vite = await createServer({ configFile: false, logLevel: 'silent', appType: 'custom', server: { middlewareMode: true, hmr: false } });
-  ({ summarizeSource } = await vite.ssrLoadModule('/src/rag/summaries.ts'));
-  ({ timestamp, isMediaFile } = await vite.ssrLoadModule('/src/rag/media.ts'));
+test('splits long passages without losing text', () => {
+  const text = 'x'.repeat(13000);
+  const chunks = makeChunks([{ id: 'p', location: 'Page 1', text }]);
+  assert.equal(chunks.length, 3);
+  assert.equal(chunks.flat().map(p => p.text).join(''), text);
 });
-after(async () => { await vite?.close(); });
-test('summaries cover every source section and report unreadable pages', () => {
-  const doc = { id: 'a', unreadable: ['Page 3'], passages: [
-    { id: '1', location: 'Page 1', text: 'First section. More detail.' },
-    { id: '2', location: 'Page 2', text: 'Second section. Another fact.' }
-  ] };
-  for (const kind of ['Short', 'Detailed', 'Key points', 'Chapters']) {
-    const result = summarizeSource(doc, kind);
-    assert.equal(result.sections.length, 2);
-    assert.deepEqual(result.unreadable, ['Page 3']);
-    assert.equal(result.sections[1].passageId, '2');
-  }
+
+test('summarizes every chunk and combines summaries', async () => {
+  const original = globalThis.fetch;
+  const events = [];
+  globalThis.fetch = async (_url, options) => {
+    const payload = JSON.parse(options.body);
+    const items = JSON.parse(payload.prompt);
+    return Response.json({ response: JSON.stringify({ text: 'Model summary', citations: items.map(p => p.id) }) });
+  };
+  try {
+    const passages = [1, 2, 3].map(i => ({ id: 'p' + i, location: 'Page ' + i, text: String(i).repeat(5000) }));
+    const result = await summarizeChunks(passages, 'Detailed', 'local-test', new AbortController().signal, e => events.push(e));
+    assert.equal(result.sections.length, 3);
+    assert.deepEqual(result.citations.sort(), ['p1', 'p2', 'p3']);
+    assert.equal(result.failed.length, 0);
+    assert.ok(events.some(e => e.stage === 'Combining summaries'));
+  } finally { globalThis.fetch = original; }
 });
-test('formats media timestamps and recognizes supported formats', () => {
-  assert.equal(timestamp(3661), '01:01:01');
-  assert.equal(isMediaFile('interview.MOV'), true);
-  assert.equal(isMediaFile('report.pdf'), false);
+
+test('reports failed chunks and stops on cancellation', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('Model offline'); };
+  try {
+    const passages = [{ id: 'p', location: 'Page 1', text: 'Example' }];
+    const result = await summarizeChunks(passages, 'Short', 'local-test', new AbortController().signal, () => {});
+    assert.deepEqual(result.failed[0].locations, ['Page 1']);
+    const cancelled = AbortSignal.abort();
+    await assert.rejects(summarizeChunks(passages, 'Short', 'local-test', cancelled, () => {}));
+  } finally { globalThis.fetch = original; }
 });

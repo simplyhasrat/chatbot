@@ -9,13 +9,13 @@ async function post(path: string, data: unknown, token: string, signal?: AbortSi
   if (!response.ok) throw new Error(result.error || 'Search model unavailable.');
   return result;
 }
-export async function embedDocument(doc: SourceDocument, token: string, signal?: AbortSignal): Promise<SourceDocument> {
+export async function embedDocument(doc: SourceDocument, token: string, signal?: AbortSignal, embeddingModel = 'bge-m3'): Promise<SourceDocument> {
   const passages = [];
   for (let i = 0; i < doc.passages.length; i += 32) {
     const batch = doc.passages.slice(i, i + 32);
     const { vectors } = await post('/api/embeddings', { texts: batch.map(p => p.text) }, token, signal);
     if (!Array.isArray(vectors) || vectors.length !== batch.length) throw new Error('Invalid embedding response.');
-    passages.push(...batch.map((p, j) => ({ ...p, embedding: vectors[j] as number[] })));
+    passages.push(...batch.map((p, j) => ({ ...p, embedding: vectors[j] as number[], embeddingModel })));
   }
   return { ...doc, passages };
 }
@@ -25,9 +25,9 @@ function cosine(a: number[], b: number[]) {
   for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
   return aa && bb ? dot / Math.sqrt(aa * bb) : 0;
 }
-export async function retrieveHybrid(question: string, docs: SourceDocument[], token: string, previous?: string): Promise<Citation[]> {
+export async function retrieveHybrid(question: string, docs: SourceDocument[], token: string, previous?: string, embeddingModel = 'bge-m3'): Promise<Citation[]> {
   const lexical = retrieve(question, docs, previous);
-  const indexed = docs.flatMap(doc => doc.passages.filter(p => p.embedding?.length).map(p => ({ doc, p })));
+  const indexed = docs.flatMap(doc => doc.passages.filter(p => p.embedding?.length && p.embeddingModel === embeddingModel).map(p => ({ doc, p })));
   if (!indexed.length) return lexical;
   const { vectors } = await post('/api/embeddings', { texts: [question + (previous ? '\\nContext: ' + previous : '')] }, token);
   if (!vectors?.[0]) return lexical;

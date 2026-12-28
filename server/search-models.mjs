@@ -1,13 +1,11 @@
 export async function embedTexts(texts, env) {
-  const key = env.OPENAI_API_KEY?.trim();
-  if (!key) throw new Error('Embeddings are not configured.');
-  const response = await fetch('https://api.openai.com/v1/embeddings', {
-    method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'text-embedding-3-small', input: texts }), signal: AbortSignal.timeout(90000)
+  const response = await fetch('http://127.0.0.1:11434/api/embed', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: env.OLLAMA_EMBEDDING_MODEL || 'bge-m3', input: texts }), signal: AbortSignal.timeout(180000)
   });
-  if (!response.ok) throw new Error('Embedding request failed.');
+  if (!response.ok) throw new Error('Local embedding model unavailable.');
   const data = await response.json();
-  return data.data.sort((a, b) => a.index - b.index).map(row => row.embedding);
+  return data.embeddings;
 }
 export async function rerankTexts(question, candidates, config) {
   if (!config?.key || !candidates.length) return candidates.map(c => c.id);

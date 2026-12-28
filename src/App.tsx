@@ -15,6 +15,8 @@ import { useSourceJobs, deleteSourceJob } from './rag/jobs';
 import type { ProcessingOptions } from './rag/documents';
 import { embedDocument, retrieveHybrid } from './rag/semantic';
 import { streamAnswer } from './rag/stream';
+import { summarizeSource, type SummaryProgress, type SummaryKind } from './rag/summaries';
+import { summaryIntent, resolveSummarySource } from './rag/summary-intent';
 import { Landing, SageWordmark } from './Landing';
 import { NotFound } from './NotFound';
 import { speechService } from './utils/speech';
@@ -183,14 +185,15 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [guideStep, setGuideStep] = useState<number | null>(() => {
     if (new URLSearchParams(window.location.search).get('tour') === '1') return 0;
-    try { return localStorage.getItem('sage-zest-guide-v1') ? null : 0; } catch { return 0; }
+    try { return localStorage.getItem('sage-zest-guide-v2') ? null : 0; } catch { return 0; }
   });
   const [guideTarget, setGuideTarget] = useState<HTMLElement | null>(null);
   const [guidePetPoint, setGuidePetPoint] = useState<{ x: number; y: number } | null>(null);
   const guideOpenedSidebar = useRef(false);
   function closeGuide() {
     setGuideStep(null);
-    try { localStorage.setItem('sage-zest-guide-v1', 'seen'); } catch { /* Storage may be disabled. */ }
+    setDeskTab('conversation');
+    try { localStorage.setItem('sage-zest-guide-v2', 'seen'); } catch { /* Storage may be disabled. */ }
     if (guideOpenedSidebar.current) setSidebarOpen(false);
     guideOpenedSidebar.current = false;
   }
@@ -201,10 +204,14 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
   useEffect(() => {
     if (guideStep === null) { setGuideTarget(null); return; }
     const step = guideSteps[guideStep];
-    const mobile = window.matchMedia('(max-width: 740px)').matches;
+    const mobile = window.matchMedia('(max-width: 1000px)').matches;
     if (mobile && step.side) { setSidebarOpen(true); guideOpenedSidebar.current = true; }
     else if (guideOpenedSidebar.current) { setSidebarOpen(false); guideOpenedSidebar.current = false; }
     if (!step.side) setView('ask');
+    if (step.target === 'evidence' || step.target === 'summarize') {
+      setViewerOpen(true); setDeskTab('evidence');
+      if (docs[0]) setSelectedSource(docs[0]);
+    } else setDeskTab('conversation');
     const timer = setTimeout(() => {
       const target = step.target ? document.querySelector<HTMLElement>(`[data-guide="${step.target}"]`)
         || (step.target === 'suggestions' ? document.querySelector<HTMLElement>('[data-guide="composer"]') : null) : null;
@@ -238,7 +245,12 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
   }, [dark]);
   const [model, setModel] = useState<string | null>(null);
   const [embeddings, setEmbeddings] = useState(false);
+  const [embeddingModel, setEmbeddingModel] = useState('bge-m3');
   const [streamingText, setStreamingText] = useState('');
+  const [summaryProgress, setSummaryProgress] = useState<SummaryProgress | null>(null);
+  const [pendingSummary, setPendingSummary] = useState<SummaryKind | null>(null);
+  const summaryController = useRef<AbortController | null>(null);
+  useEffect(() => () => summaryController.current?.abort(), []);
   const [provider, setProvider] = useState('OpenAI');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
@@ -258,10 +270,10 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
     }).catch(() => { if (alive) { setDocs(sampleDocuments()); setLoaded(true); setNotice('Browser storage is unavailable. Changes may not persist.'); } });
     if (session) {
       fetch('/api/capabilities', { headers: { Authorization: `Bearer ${session.access_token}` } })
-        .then(r => r.ok ? r.json() : null).then(s => { if (alive) setEmbeddings(Boolean(s?.embeddings)); }).catch(() => {});
+        .then(r => r.ok ? r.json() : null).then(s => { if (alive) { setEmbeddings(Boolean(s?.embeddings)); if (s?.embeddingModel) setEmbeddingModel(s.embeddingModel); } }).catch(() => {});
       fetch('/api/status', { headers: { Authorization: `Bearer ${session.access_token}` } })
         .then(r => r.ok ? r.json() : null).then(s => {
-          if (alive && s?.generated) { setModel(s.model); setProvider(s.provider === 'deepseek' ? 'DeepSeek' : 'OpenAI'); }
+          if (alive && s?.generated) { setModel(s.model); setProvider('Local Ollama'); }
         }).catch(() => {});
     } else {
       setEmbeddings(false);
@@ -298,7 +310,7 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
     docsRef.current = next;
     await updateDocs(next);
     setNotice(doc.name + ' is ready.');
-  }, setNotice, session?.access_token, embeddings);
+  }, setNotice, session?.access_token, embeddings, embeddingModel);
   const pendingJobs = sourceJobs.jobs.filter(job => job.status !== 'Ready');
   const uploading = pendingJobs.some(job => !['Failed', 'Cancelled'].includes(job.status));
   async function upload(files: FileList | File[]) {
@@ -329,14 +341,46 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
     const user: Turn = { id: id(), role: 'user', text: q };
     const userTurns = active.turns.filter(t => t.role === 'user');
     const previous = userTurns[userTurns.length - 1]?.text;
-    let citations = retrieve(q, docs, previous);
+    const requestedKind = summaryIntent(q) || pendingSummary;
+    const summaryDoc = requestedKind ? resolveSummarySource(q, docs) : null;
+    let citations = requestedKind ? [] as Citation[] : retrieve(q, docs, previous);
     setChats(prev => prev.map(c => c.id === chatId ? {
       ...c, title: c.turns.length ? c.title : q.slice(0, 42) + (q.length > 42 ? '…' : ''),
       updatedAt: Date.now(), turns: [...c.turns, user]
     } : c));
     setDraft(''); setBusy(true); setView('ask'); setDeskTab('conversation');
+    if (requestedKind) {
+      const controller = new AbortController();
+      summaryController.current = controller;
+      let text: string;
+      if (!summaryDoc) {
+        setPendingSummary(requestedKind);
+        text = 'Which source should I summarize? Please enter its name. Available sources: ' + docs.map(d => d.name).join(', ');
+      } else {
+        setPendingSummary(null);
+        try {
+          const result = await summarizeSource(summaryDoc, requestedKind, session.access_token, controller.signal, setSummaryProgress);
+          const used = new Set([...result.citations, ...result.sections.flatMap(s => s.citations)]);
+          citations = summaryDoc.passages.filter(p => used.has(p.id)).map(p => ({
+            documentId: summaryDoc.id, name: summaryDoc.name, location: p.location, text: p.text, passageId: p.id
+          }));
+          const ref = (id: string) => { const index = citations.findIndex(c => c.passageId === id); return index >= 0 ? ' [' + (index + 1) + ']' : ''; };
+          text = [result.overview + result.citations.map(ref).join(''),
+            ...(requestedKind === 'Short' ? [] : result.sections.map(s => s.location + ref(s.passageId) + '\n' + s.text)),
+            ...result.failed.map(f => 'Could not summarize: ' + f.locations.join(', ') + ' · ' + f.error),
+            ...(summaryDoc.unreadable || []).map(l => 'Unreadable: ' + l)
+          ].filter(Boolean).join('\n\n');
+        } catch (e) {
+          text = controller.signal.aborted ? 'Summary cancelled.' : 'Summary failed: ' + (e instanceof Error ? e.message : 'Please retry.');
+        }
+      }
+      const turn: Turn = { id: id(), role: 'assistant', text, citations, mode: 'generated' };
+      setChats(prev => prev.map(c => c.id === chatId ? { ...c, turns: [...c.turns, turn], updatedAt: Date.now() } : c));
+      setSummaryProgress(null); summaryController.current = null; setBusy(false);
+      return;
+    }
     if (embeddings) {
-      try { citations = await retrieveHybrid(q, docs, session.access_token, previous); }
+      try { citations = await retrieveHybrid(q, docs, session.access_token, previous, embeddingModel); }
       catch { setNotice('Semantic search is unavailable. Using keyword results.'); }
     }
     let answer = extractAnswer(q, citations);
@@ -363,7 +407,7 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
     if (!session || !embeddings) return;
     setNotice('Indexing ' + doc.name + '…');
     try {
-      const indexed = await embedDocument(doc, session.access_token);
+      const indexed = await embedDocument(doc, session.access_token, undefined, embeddingModel);
       const next = docsRef.current.map(d => d.id === doc.id ? indexed : d);
       docsRef.current = next;
       await updateDocs(next);
@@ -440,8 +484,8 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
             <strong>{uploading ? 'Processing files…' : 'Upload documents'}</strong>
             <span>Documents, audio, video</span>
           </button>
-          <p className="upload-note">Audio and video use OpenAI transcription. Video visuals are not analyzed.</p>
-          {embeddings && <p className="upload-note">Source passages are sent to OpenAI for search indexing.</p>}
+          <p className="upload-note">Audio and video use local transcription. Video visuals are not analyzed.</p>
+          {embeddings && <p className="upload-note">Search indexing uses the local Ollama model.</p>}
           <label className="ocr-choice">OCR language
             <select value={ocrLanguage} onChange={e => setOcrLanguage(e.target.value as typeof ocrLanguage)}>
               <option value="eng">English</option><option value="hin">Hindi</option><option value="pan">Punjabi</option>
@@ -505,7 +549,7 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
       <section className="desk-mobile-sources">
         <div className="desk-kicker"><span/> Source index</div>
         <h2>Your sources</h2>
-        <p className="upload-note">Audio and video use OpenAI transcription. Video visuals are not analyzed.</p>
+        <p className="upload-note">Audio and video use local transcription. Video visuals are not analyzed.</p>
         <label className="ocr-choice">OCR language
           <select value={ocrLanguage} onChange={e => setOcrLanguage(e.target.value as typeof ocrLanguage)}>
             <option value="eng">English</option><option value="hin">Hindi</option><option value="pan">Punjabi</option>
@@ -559,6 +603,10 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
                 <button onClick={() => void ask('Explain that in more detail')}>Explain in more detail</button>
                 <button onClick={() => void ask('What else do the sources say about this?')}>What else do the sources say?</button>
               </div>}
+              {busy && summaryController.current && <div role="status">
+                {summaryProgress ? summaryProgress.stage + ' · ' + summaryProgress.completed + '/' + summaryProgress.total : 'Starting summary…'}
+                <button className="secondary-button" onClick={() => summaryController.current?.abort()}>Cancel summary</button>
+              </div>}
               {busy && <div className="thinking"><LeafPet className="thinking-pet"/> {streamingText ? 'Sage is answering…' : 'Zest is searching your sources…'}</div>}
               {busy && streamingText && <div className="turn assistant"><div className="turn-body"><div className="turn-label">Sage</div><div className="turn-text">{streamingText}</div></div></div>}
               <div ref={endRef}/>
@@ -597,7 +645,7 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
         <JobList jobs={pendingJobs} onCancel={sourceJobs.cancel} onRetry={sourceJobs.retry} onRemove={sourceJobs.remove}/>
         <div className="library-list">{visibleDocs.map(doc => <div className="library-row" key={doc.id}>
           <button className="library-source" onClick={() => openSource(doc)}><FileIcon format={doc.format}/><span><strong>{doc.name}</strong><small>{doc.format.toUpperCase()} · {doc.passages.length} passages{doc.sample ? ' · Sample' : ''}</small></span></button>
-          {embeddings && !doc.passages.every(p => p.embedding?.length) && <button className="secondary-button" onClick={() => void reindex(doc)}>Index</button>}
+          {embeddings && !doc.passages.every(p => p.embedding?.length && p.embeddingModel === embeddingModel) && <button className="secondary-button" onClick={() => void reindex(doc)}>Index</button>}
           <button className="icon-button" aria-label={`Remove ${doc.name}`} onClick={() => removeSource(doc)}><Trash2 size={17}/></button>
         </div>)}
         {!visibleDocs.length && <p className="side-empty">No documents found.</p>}</div>
@@ -606,7 +654,7 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
         <span><strong>Zest</strong><small>Your reading companion</small></span>
       </div>
     </main>
-    {(viewerOpen || deskTab === 'evidence') && <SourceViewer
+    {(viewerOpen || deskTab === 'evidence') && <SourceViewer token={session?.access_token}
       source={selectedSource}
       document={docs.find(d => d.id === (selectedSource && 'documentId' in selectedSource ? selectedSource.documentId : selectedSource?.id)) || null}
       onClose={() => { setViewerOpen(false); setDeskTab('conversation'); }}
@@ -619,7 +667,7 @@ function Workspace({ session, onSignOut, onRequireLogin, pendingQuestion, onPend
         <div className="modal-head"><h2>{modal === 'settings' ? 'Workspace settings' : 'Source details'}</h2><button className="icon-button" onClick={() => setModal(null)} aria-label="Close dialog"><X size={19}/></button></div>
         {modal === 'settings' ? <div className="modal-body">
           <div className="setting-line"><span className="suggestion-icon sage"><Sparkles size={19}/></span><div><strong>Answer engine</strong><p>{model ? `Connected to ${provider} · ${model}` : 'Local source excerpts'}</p></div></div>
-          <p>{model ? 'Relevant source excerpts and recent conversation are sent to the configured model to generate answers.' : 'For generated answers, set OPENAI_API_KEY or DEEPSEEK_API_KEY in the project’s .env file and restart the server. Local retrieval works without a key.'}</p>
+          <p>{model ? 'Relevant source excerpts and recent conversation are sent to the configured model to generate answers.' : 'Start Ollama with the configured local model. Keyword retrieval works without it.'}</p>
           <div className="setting-line"><span className="suggestion-icon blue"><ShieldCheck size={19}/></span><div><strong>Storage</strong><p>Documents and chats are stored in this browser.</p></div></div>
           <p>Removing browser data also removes this workspace. See the project README for setup details.</p>
           <button className="secondary-button" onClick={() => { setModal(null); goToGuideStep(0); }}>Replay Zest’s guide</button>

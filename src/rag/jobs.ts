@@ -38,7 +38,7 @@ export const deleteSourceJob = (id: string) => transact('readwrite', s => s.dele
 const putJob = (job: SourceJob) => transact('readwrite', s => s.put(job));
 const allJobs = () => transact('readonly', s => s.getAll() as IDBRequest<SourceJob[]>);
 
-export function useSourceJobs(owner: string, enabled: boolean, onReady: (doc: SourceDocument) => Promise<void>, onError: (message: string) => void, token?: string, embeddings = false) {
+export function useSourceJobs(owner: string, enabled: boolean, onReady: (doc: SourceDocument) => Promise<void>, onError: (message: string) => void, token?: string, embeddings = false, embeddingModel = 'bge-m3') {
   const [jobs, setJobs] = useState<SourceJob[]>([]);
   const [loadedOwner, setLoadedOwner] = useState('');
   const [wake, setWake] = useState(0);
@@ -87,7 +87,7 @@ export function useSourceJobs(owner: string, enabled: boolean, onReady: (doc: So
         if (controller.signal.aborted) return;
         if (embeddings && token) {
           progress('Indexing', 0, 1);
-          doc = await embedDocument(doc, token, controller.signal);
+          doc = await embedDocument(doc, token, controller.signal, embeddingModel);
         }
         if (controller.signal.aborted) return;
         await callbacks.current.onReady(doc);
@@ -102,7 +102,7 @@ export function useSourceJobs(owner: string, enabled: boolean, onReady: (doc: So
         setWake(n => n + 1);
       }
     })();
-  }, [jobs, loadedOwner, owner, wake, token, embeddings]);
+  }, [jobs, loadedOwner, owner, wake, token, embeddings, embeddingModel]);
 
   async function enqueue(files: File[], language: SourceJob['language']) {
     for (const file of files) {

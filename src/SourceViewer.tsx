@@ -6,7 +6,8 @@ import { isMediaFile } from './rag/media';
 import { PdfPage, MediaPlayer } from './OriginalSource';
 import { SourceSummary } from './SourceSummary';
 
-export function SourceViewer({ source, document: doc, onClose, onSelect }: {
+export function SourceViewer({ source, document: doc, onClose, onSelect, token }: {
+  token?: string;
   source: Citation | SourceDocument | null;
   document: SourceDocument | null;
   onClose: () => void;
@@ -43,7 +44,7 @@ export function SourceViewer({ source, document: doc, onClose, onSelect }: {
   }
   const pages = doc?.passages.map(p => p.page || 0) || [];
   const maxPage = Math.max(1, ...pages, ...(doc?.unreadable || []).map(s => Number(s.match(/Page (\d+)/)?.[1] || 0)));
-  return <aside className="desk-viewer" aria-label="Source viewer">
+  return <aside data-guide="evidence" className="desk-viewer" aria-label="Source viewer">
     <div className="desk-viewer-bar">
       <span><BookOpen size={16}/> Evidence</span>
       <button className="icon-button desk-viewer-close" onClick={onClose} aria-label="Close source viewer"><X size={17}/></button>
@@ -56,10 +57,10 @@ export function SourceViewer({ source, document: doc, onClose, onSelect }: {
       </div>
       <div className="viewer-modes">
         <button aria-pressed={mode === 'read'} onClick={() => setMode('read')}>Read</button>
-        <button aria-pressed={mode === 'summary'} onClick={() => setMode('summary')}>Summarize</button>
+        <button data-guide="summarize" aria-pressed={mode === 'summary'} onClick={() => setMode('summary')}>Summarize</button>
       </div>
       <div className="desk-viewer-scroll" ref={scrollRef} tabIndex={0} aria-label="Source passages">
-        {mode === 'summary' ? <SourceSummary key={doc.id} doc={doc} onPassage={selectPassage}/> : <>
+        {mode === 'summary' ? <SourceSummary key={doc.id} doc={doc} token={token} onPassage={selectPassage}/> : <>
           {file && doc.format === 'pdf' && <>
             <div className="page-controls"><button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button>
               <span>Page {page} / {maxPage}</span><button disabled={page >= maxPage} onClick={() => setPage(p => p + 1)}>Next</button></div>

@@ -8,6 +8,7 @@ export interface Passage {
   speaker?: string;
   section?: string;
   embedding?: number[];
+  embeddingModel?: string;
 }
 export interface SourceDocument {
   id: string;

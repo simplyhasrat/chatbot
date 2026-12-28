@@ -2,16 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 export const guideSteps = [
-  { title: 'Hi, I’m Zest!', text: 'Welcome to Sage! I’ll show you around your workspace. Tap my bubble whenever you’re ready to keep going.', target: '' },
-  { title: 'Your workspace', text: 'Here’s where we’ll work. You can ask me about your documents or open the library to see your sources.', target: 'navigation', side: true },
-  { title: 'Add your documents', text: 'Start by dropping a PDF, DOCX, TXT, or Markdown file here. You can also click to choose a file.', target: 'upload', side: true },
-  { title: 'Explore your library', text: 'Once your files are in, open the library to search them, inspect their passages, or remove a source.', target: 'library', side: true },
-  { title: 'Ask a question', text: 'Type your question here and hit Enter. I’ll look through your sources and bring back the relevant passages.', target: 'composer' },
-  { title: 'Ask with your voice', text: 'Prefer to speak? Tap the microphone and I’ll put your words in the question box. You can review them before sending.', target: 'voice' },
-  { title: 'Check the sources', text: 'See the numbered references in an answer? Open one to read the passage it came from.', target: 'suggestions' },
-  { title: 'Return to a conversation', text: 'Your recent chats live here. Pick one up again or use the plus button to start a fresh conversation.', target: 'history', side: true },
-  { title: 'Workspace settings', text: 'You can check your answer engine here. If you ever want another look around, you can replay our tour from settings.', target: 'settings' },
-  { title: 'You’re ready!', text: 'That’s the whole workspace! Click me anytime for my controls, or drag me around. I’ll be here if you need me.' }
+  { title: 'Hi, I’m Zest!', text: 'Welcome to Sage! I’ll show you around. Tap my bubble to continue, or skip the tour anytime.', target: '' },
+  { title: 'Your reading desk', text: 'Your sources, conversation and evidence live here. On smaller screens, use the tabs or swipe between views.', target: 'navigation', side: true },
+  { title: 'Add a source', text: 'Upload PDF, DOCX, TXT, Markdown, audio or video up to 20 MB each. Scanned PDFs can use English, Hindi or Punjabi OCR.', target: 'upload', side: true },
+  { title: 'Watch processing', text: 'Your source moves through uploading, extracting or transcribing, indexing and ready. Keep the workspace open while it processes. Failed jobs can be retried.', target: 'upload', side: true },
+  { title: 'Ask a question', text: 'Type a question here or use the microphone if your browser supports it. Review your words before sending.', target: 'composer' },
+  { title: 'Follow the evidence', text: 'Open a numbered citation to read its passage, jump to a PDF page or seek to a recording timestamp.', target: 'evidence' },
+  { title: 'Summarize a source', text: 'Choose Summarize in the source viewer for Short, Detailed, Key points or Chapters. Local model summaries can be cancelled or retried.', target: 'summarize' },
+  { title: 'Find your library', text: 'Open the library to inspect or remove sources. Recent chats are in the sidebar too.', target: 'library', side: true },
+  { title: 'Local processing and limits', text: 'Each upload is limited to 20 MB. Processing needs this workspace open. Files and chats are stored in this browser. Local AI uses your machine’s resources.', target: 'settings' },
+  { title: 'What I can’t do', text: 'I answer from your sources and can make mistakes. Video visuals aren’t analyzed. Check important answers with a qualified professional when appropriate.', target: '' },
+  { title: 'You’re ready!', text: 'Summaries send source text to local Ollama, and transcription runs on your machine. Browser voice input may use your browser’s speech service. Replay this tour in settings anytime.', target: 'settings' }
 ];
 
 export function Guide({ step, petPoint, onStep, onClose }: {
@@ -46,7 +47,7 @@ export function Guide({ step, petPoint, onStep, onClose }: {
       if (event.key === 'ArrowLeft' && step > 0) { event.preventDefault(); onStep(step - 1); }
     }} style={{ left: x, top, width, '--tail-y': `${Math.max(20, Math.min(bubbleHeight - 65, point.y + 60 - top))}px` } as React.CSSProperties}>
     <div className="guide-speech">
-      <button className="speech-close" onClick={onClose} aria-label="End tour"><X size={16}/></button>
+      <button className="speech-close" onClick={onClose} aria-label="Skip tour" title="Skip tour"><X size={16}/></button>
       <button className="speech-continue" aria-label={step === guideSteps.length - 1 ? 'Finish Zest’s tour' : 'Continue Zest’s tour'}
         onClick={() => step === guideSteps.length - 1 ? onClose() : onStep(step + 1)}>
         <strong>{current.title}</strong>

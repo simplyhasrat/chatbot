@@ -1,16 +1,14 @@
+import { handleLocalSummary } from './local-summary.mjs';
 import { embedTexts, rerankTexts } from './search-models.mjs';
 import { transcribeMedia } from './media-transcription.mjs';
 export function createRagHandler(env = process.env) {
   const supabaseUrl = (env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/+$/, '');
   const supabaseKey = env.VITE_SUPABASE_PUBLISHABLE_KEY || env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  const provider = env.AI_PROVIDER?.trim().toLowerCase() || (env.OPENAI_API_KEY?.trim() ? 'openai' : env.DEEPSEEK_API_KEY?.trim() ? 'deepseek' : null);
-  const config = provider === 'openai'
-    ? { key: env.OPENAI_API_KEY?.trim(), model: env.OPENAI_MODEL || 'gpt-4o-mini', url: 'https://api.openai.com/v1/chat/completions' }
-    : provider === 'deepseek'
-      ? { key: env.DEEPSEEK_API_KEY?.trim(), model: env.DEEPSEEK_MODEL || 'deepseek-flash', url: 'https://api.deepseek.com/chat/completions' }
-      : null;
-  const key = config?.key;
-  const model = config?.model;
+  const provider = 'ollama';
+  const config = { key: 'local', model: env.OLLAMA_MODEL || 'qwen2.5:7b',
+    url: 'http://127.0.0.1:11434/v1/chat/completions' };
+  const key = config.key;
+  const model = config.model;
   const send = (res, code, body) => {
     res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -35,6 +33,7 @@ export function createRagHandler(env = process.env) {
   return async (req, res, next) => {
     const path = (req.url || '').split('?')[0];
     if (!path.startsWith('/api/')) return next();
+    const isSummary = path === '/api/summary' && req.method === 'POST';
     const isStatus = path === '/api/status' && req.method === 'GET';
     const isStream = path === '/api/answer-stream' && req.method === 'POST';
     const isAnswer = (path === '/api/answer' || path === '/api/answer-stream') && req.method === 'POST';
@@ -42,7 +41,7 @@ export function createRagHandler(env = process.env) {
     const isCapabilities = path === '/api/capabilities' && req.method === 'GET';
     const isEmbed = path === '/api/embeddings' && req.method === 'POST';
     const isRank = path === '/api/rerank' && req.method === 'POST';
-    if (!isStatus && !isAnswer && !isMedia && !isEmbed && !isRank && !isCapabilities) return send(res, 404, { error: 'Not found' });
+    if (!isSummary && !isStatus && !isAnswer && !isMedia && !isEmbed && !isRank && !isCapabilities) return send(res, 404, { error: 'Not found' });
     if (isAnswer) {
       // Reject cross-origin browser requests to this local service.
       const origin = req.headers.origin;
@@ -56,7 +55,8 @@ export function createRagHandler(env = process.env) {
     if (userId === null) return send(res, 503, { error: 'Authentication service is unavailable or not configured.' });
     if (!userId) return send(res, 401, { error: 'Authentication required.' });
     req.auth = Object.freeze({ userId });
-    if (isCapabilities) return send(res, 200, { embeddings: Boolean(env.OPENAI_API_KEY?.trim()), transcription: Boolean(env.OPENAI_API_KEY?.trim()) });
+    if (isSummary) return handleLocalSummary(req, res, env, send);
+    if (isCapabilities) return send(res, 200, { embeddings: Boolean(env.OLLAMA_EMBEDDINGS === '1'), embeddingModel: env.OLLAMA_EMBEDDING_MODEL || 'bge-m3', transcription: true });
     if (isMedia) return transcribeMedia(req, res, env, send);
     if (isEmbed || isRank) {
       try {
@@ -76,7 +76,14 @@ export function createRagHandler(env = process.env) {
         return send(res, 200, { ids: await rerankTexts(data.question, data.candidates, config) });
       } catch { return send(res, 502, { error: 'Search model unavailable.' }); }
     }
-    if (isStatus) return send(res, 200, { generated: Boolean(key), model: key ? model : null, provider: key ? provider : null });
+    if (isStatus) {
+      try {
+        const response = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(1500) });
+        const data = response.ok ? await response.json() : {};
+        const ready = Array.isArray(data.models) && data.models.some(m => m.name === model || m.name === model + ':latest');
+        return send(res, 200, { generated: ready, model: ready ? model : null, provider: ready ? provider : null });
+      } catch { return send(res, 200, { generated: false, model: null, provider: null }); }
+    }
     if (!key) return send(res, 503, { error: 'No model is configured.' });
     try {
       let body = '';
